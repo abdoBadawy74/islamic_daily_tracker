@@ -1,7 +1,7 @@
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'متابع العبادات';
+  static const String appName = 'مِحْرَابُ الطَّاعَةِ';
   static const String appNameEn = 'Islamic Daily Tracker';
 
   // Prayer Names

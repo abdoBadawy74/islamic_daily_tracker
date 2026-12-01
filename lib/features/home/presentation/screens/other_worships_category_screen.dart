@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
+import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class OtherWorshipsCategoryScreen extends StatelessWidget {
   const OtherWorshipsCategoryScreen({super.key});
@@ -10,6 +11,19 @@ class OtherWorshipsCategoryScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('عبادات أخرى'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            tooltip: 'إضافة عبادة',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) =>
+                    const AddEditWorshipDialog(initialCategory: 'general'),
+              );
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 12),

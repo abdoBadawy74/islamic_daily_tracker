@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/home_screen.dart';
+import 'package:islamic_daily_tracker/features/qibla/presentation/screens/qibla_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
-import 'package:islamic_daily_tracker/features/worship/presentation/screens/worship_screen.dart';
 
 final bottomNavIndexProvider = StateProvider<int>((ref) => 0);
 
@@ -14,9 +14,9 @@ class MainShell extends ConsumerWidget {
 
   static const List<Widget> _screens = [
     HomeScreen(),
-    WorshipScreen(),
     QuranScreen(),
     AzkarScreen(),
+    QiblaScreen(),
     StatisticsScreen(),
   ];
 
@@ -50,11 +50,6 @@ class MainShell extends ConsumerWidget {
               label: 'الرئيسية',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.checklist_rtl_outlined),
-              activeIcon: Icon(Icons.checklist_rtl_rounded),
-              label: 'العبادات',
-            ),
-            BottomNavigationBarItem(
               icon: Icon(Icons.menu_book_outlined),
               activeIcon: Icon(Icons.menu_book_rounded),
               label: 'القرآن',
@@ -63,6 +58,11 @@ class MainShell extends ConsumerWidget {
               icon: Icon(Icons.auto_stories_outlined),
               activeIcon: Icon(Icons.auto_stories_rounded),
               label: 'الأذكار',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.explore_outlined),
+              activeIcon: Icon(Icons.explore_rounded),
+              label: 'القبلة',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.bar_chart_outlined),

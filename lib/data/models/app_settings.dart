@@ -4,31 +4,25 @@ class AppSettings {
   final int dailyQuranTarget;
   final int defaultDhikrTarget;
 
-  // Prayer Notifications (keyed by prayer name: الفجر, الظهر, العصر, المغرب, العشاء)
-  final Map<String, bool> prayerNotifEnabled;
-  final Map<String, String> prayerNotifTimes; // HH:mm format
-  final String shuruqTime; // HH:mm format
+  // Location Settings (used for automatic prayer times & Qibla)
+  final double latitude;
+  final double longitude;
+  final String locationName;
+  final bool autoLocationEnabled;
 
-  // Fasting Notifications
+  // Automatic Prayer & Fasting Notifications (enabled by default)
+  final Map<String, bool> prayerNotifEnabled;
   final bool fastingMonThuNotifEnabled;
   final bool fastingWhiteDaysNotifEnabled;
   final bool fastingSpecialDaysNotifEnabled;
   final String fastingNotifTime; // HH:mm format (evening before)
 
   static const Map<String, bool> defaultPrayerNotifEnabled = {
-    'الفجر': false,
-    'الظهر': false,
-    'العصر': false,
-    'المغرب': false,
-    'العشاء': false,
-  };
-
-  static const Map<String, String> defaultPrayerNotifTimes = {
-    'الفجر': '05:00',
-    'الظهر': '12:00',
-    'العصر': '15:30',
-    'المغرب': '18:00',
-    'العشاء': '19:30',
+    'الفجر': true,
+    'الظهر': true,
+    'العصر': true,
+    'المغرب': true,
+    'العشاء': true,
   };
 
   const AppSettings({
@@ -36,12 +30,14 @@ class AppSettings {
     this.isRamadanMode = false,
     this.dailyQuranTarget = 20,
     this.defaultDhikrTarget = 100,
+    this.latitude = 30.0444,
+    this.longitude = 31.2357,
+    this.locationName = 'القاهرة، مصر',
+    this.autoLocationEnabled = true,
     this.prayerNotifEnabled = defaultPrayerNotifEnabled,
-    this.prayerNotifTimes = defaultPrayerNotifTimes,
-    this.shuruqTime = '06:25',
-    this.fastingMonThuNotifEnabled = false,
-    this.fastingWhiteDaysNotifEnabled = false,
-    this.fastingSpecialDaysNotifEnabled = false,
+    this.fastingMonThuNotifEnabled = true,
+    this.fastingWhiteDaysNotifEnabled = true,
+    this.fastingSpecialDaysNotifEnabled = true,
     this.fastingNotifTime = '20:00',
   });
 
@@ -50,9 +46,11 @@ class AppSettings {
     bool? isRamadanMode,
     int? dailyQuranTarget,
     int? defaultDhikrTarget,
+    double? latitude,
+    double? longitude,
+    String? locationName,
+    bool? autoLocationEnabled,
     Map<String, bool>? prayerNotifEnabled,
-    Map<String, String>? prayerNotifTimes,
-    String? shuruqTime,
     bool? fastingMonThuNotifEnabled,
     bool? fastingWhiteDaysNotifEnabled,
     bool? fastingSpecialDaysNotifEnabled,
@@ -63,9 +61,11 @@ class AppSettings {
       isRamadanMode: isRamadanMode ?? this.isRamadanMode,
       dailyQuranTarget: dailyQuranTarget ?? this.dailyQuranTarget,
       defaultDhikrTarget: defaultDhikrTarget ?? this.defaultDhikrTarget,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      locationName: locationName ?? this.locationName,
+      autoLocationEnabled: autoLocationEnabled ?? this.autoLocationEnabled,
       prayerNotifEnabled: prayerNotifEnabled ?? this.prayerNotifEnabled,
-      prayerNotifTimes: prayerNotifTimes ?? this.prayerNotifTimes,
-      shuruqTime: shuruqTime ?? this.shuruqTime,
       fastingMonThuNotifEnabled:
           fastingMonThuNotifEnabled ?? this.fastingMonThuNotifEnabled,
       fastingWhiteDaysNotifEnabled:
@@ -82,29 +82,28 @@ class AppSettings {
       'is_ramadan_mode': isRamadanMode ? '1' : '0',
       'daily_quran_target': dailyQuranTarget.toString(),
       'default_dhikr_target': defaultDhikrTarget.toString(),
-      'shuruq_time': shuruqTime,
+      'latitude': latitude.toString(),
+      'longitude': longitude.toString(),
+      'location_name': locationName,
+      'auto_location_enabled': autoLocationEnabled ? '1' : '0',
       'fasting_mon_thu_notif': fastingMonThuNotifEnabled ? '1' : '0',
       'fasting_white_days_notif': fastingWhiteDaysNotifEnabled ? '1' : '0',
       'fasting_special_days_notif': fastingSpecialDaysNotifEnabled ? '1' : '0',
       'fasting_notif_time': fastingNotifTime,
     };
 
-    for (final entry in defaultPrayerNotifTimes.keys) {
-      map['prayer_notif_enabled_$entry'] =
-          (prayerNotifEnabled[entry] ?? false) ? '1' : '0';
-      map['prayer_notif_time_$entry'] =
-          prayerNotifTimes[entry] ?? defaultPrayerNotifTimes[entry]!;
+    for (final name in defaultPrayerNotifEnabled.keys) {
+      map['prayer_notif_enabled_$name'] =
+          (prayerNotifEnabled[name] ?? true) ? '1' : '0';
     }
     return map;
   }
 
   factory AppSettings.fromMap(Map<String, String> map) {
     final enabledMap = <String, bool>{};
-    final timesMap = <String, String>{};
-    for (final entry in defaultPrayerNotifTimes.keys) {
-      enabledMap[entry] = map['prayer_notif_enabled_$entry'] == '1';
-      timesMap[entry] =
-          map['prayer_notif_time_$entry'] ?? defaultPrayerNotifTimes[entry]!;
+    for (final name in defaultPrayerNotifEnabled.keys) {
+      final raw = map['prayer_notif_enabled_$name'];
+      enabledMap[name] = raw == null ? true : raw == '1';
     }
 
     return AppSettings(
@@ -112,12 +111,14 @@ class AppSettings {
       isRamadanMode: map['is_ramadan_mode'] == '1',
       dailyQuranTarget: int.tryParse(map['daily_quran_target'] ?? '20') ?? 20,
       defaultDhikrTarget: int.tryParse(map['default_dhikr_target'] ?? '100') ?? 100,
+      latitude: double.tryParse(map['latitude'] ?? '') ?? 30.0444,
+      longitude: double.tryParse(map['longitude'] ?? '') ?? 31.2357,
+      locationName: map['location_name'] ?? 'القاهرة، مصر',
+      autoLocationEnabled: map['auto_location_enabled'] != '0',
       prayerNotifEnabled: enabledMap,
-      prayerNotifTimes: timesMap,
-      shuruqTime: map['shuruq_time'] ?? '06:25',
-      fastingMonThuNotifEnabled: map['fasting_mon_thu_notif'] == '1',
-      fastingWhiteDaysNotifEnabled: map['fasting_white_days_notif'] == '1',
-      fastingSpecialDaysNotifEnabled: map['fasting_special_days_notif'] == '1',
+      fastingMonThuNotifEnabled: map['fasting_mon_thu_notif'] != '0',
+      fastingWhiteDaysNotifEnabled: map['fasting_white_days_notif'] != '0',
+      fastingSpecialDaysNotifEnabled: map['fasting_special_days_notif'] != '0',
       fastingNotifTime: map['fasting_notif_time'] ?? '20:00',
     );
   }

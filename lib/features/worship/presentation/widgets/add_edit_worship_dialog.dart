@@ -8,8 +8,13 @@ import 'package:uuid/uuid.dart';
 
 class AddEditWorshipDialog extends ConsumerStatefulWidget {
   final WorshipModel? worshipToEdit;
+  final String? initialCategory;
 
-  const AddEditWorshipDialog({super.key, this.worshipToEdit});
+  const AddEditWorshipDialog({
+    super.key,
+    this.worshipToEdit,
+    this.initialCategory,
+  });
 
   @override
   ConsumerState<AddEditWorshipDialog> createState() => _AddEditWorshipDialogState();
@@ -41,7 +46,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
     _nameController = TextEditingController(text: w?.name ?? '');
     _targetController = TextEditingController(text: w?.target?.toString() ?? '');
     _selectedType = w?.type ?? WorshipType.boolean_;
-    _selectedCategory = w?.category ?? 'general';
+    _selectedCategory = w?.category ?? widget.initialCategory ?? 'general';
     _isRamadanOnly = w?.isRamadanOnly ?? false;
     _isActive = w?.isActive ?? true;
   }

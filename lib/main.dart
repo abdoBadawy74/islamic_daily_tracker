@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_theme.dart';
 import 'package:islamic_daily_tracker/data/datasources/local/database_helper.dart';
-import 'package:islamic_daily_tracker/navigation/main_shell.dart';
+import 'package:islamic_daily_tracker/features/splash/presentation/screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +29,7 @@ class IslamicDailyTrackerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'متابع العبادات اليومية',
+      title: 'محراب الطاعة',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       locale: const Locale('ar', 'SA'),
@@ -49,7 +49,7 @@ class IslamicDailyTrackerApp extends StatelessWidget {
           child: child ?? const SizedBox(),
         );
       },
-      home: const MainShell(),
+      home: const SplashScreen(),
     );
   }
 }

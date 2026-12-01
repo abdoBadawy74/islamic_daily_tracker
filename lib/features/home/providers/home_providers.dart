@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
+import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
@@ -222,36 +223,54 @@ class HomeActions {
 
   Future<void> updatePrayerNotification(
     String prayerName, {
-    bool? enabled,
-    String? time,
+    required bool enabled,
   }) async {
     final repo = _ref.read(settingsRepositoryProvider);
     final current = await repo.getSettings();
-    if (enabled == true) {
+    if (enabled) {
       await NotificationService().requestPermissions();
     }
 
     final newEnabled = Map<String, bool>.from(current.prayerNotifEnabled);
-    if (enabled != null) newEnabled[prayerName] = enabled;
+    newEnabled[prayerName] = enabled;
 
-    final newTimes = Map<String, String>.from(current.prayerNotifTimes);
-    if (time != null) newTimes[prayerName] = time;
+    final updated = current.copyWith(prayerNotifEnabled: newEnabled);
+    await repo.saveAllSettings(updated);
+    await NotificationService().syncAllNotifications(updated);
+    _ref.invalidate(appSettingsProvider);
+  }
 
+  Future<void> updateLocation({
+    required double latitude,
+    required double longitude,
+    required String locationName,
+    bool? autoLocationEnabled,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
     final updated = current.copyWith(
-      prayerNotifEnabled: newEnabled,
-      prayerNotifTimes: newTimes,
+      latitude: latitude,
+      longitude: longitude,
+      locationName: locationName,
+      autoLocationEnabled: autoLocationEnabled ?? current.autoLocationEnabled,
     );
     await repo.saveAllSettings(updated);
     await NotificationService().syncAllNotifications(updated);
     _ref.invalidate(appSettingsProvider);
   }
 
-  Future<void> updateShuruqTime(String time) async {
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
-    final updated = current.copyWith(shuruqTime: time);
-    await repo.saveAllSettings(updated);
-    _ref.invalidate(appSettingsProvider);
+  Future<bool> refreshAutoLocation({bool requestPermission = true}) async {
+    final detected = await PrayerTimeService.detectLocation(
+      requestPermissionIfNeeded: requestPermission,
+    );
+    if (detected == null) return false;
+    await updateLocation(
+      latitude: detected.lat,
+      longitude: detected.lng,
+      locationName: detected.name,
+      autoLocationEnabled: true,
+    );
+    return true;
   }
 
   Future<void> updateFastingNotifications({

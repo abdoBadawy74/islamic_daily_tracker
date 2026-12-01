@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
+import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -174,6 +176,150 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
 
+                // Location & Prayer Times Section
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.location_on_outlined, color: AppColors.primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'الموقع ومواقيت الصلاة',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'الموقع الحالي: ${settings.locationName}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () async {
+                                final ok = await ref
+                                    .read(homeActionsProvider)
+                                    .refreshAutoLocation();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? 'تم تحديث الموقع ومواقيت الصلاة تلقائياً'
+                                          : 'تعذر تحديد الموقع، تأكد من تفعيل GPS والأذونات',
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.my_location_rounded, size: 18),
+                              label: const Text('تحديد تلقائي (GPS)'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: () => _showCityPicker(context),
+                            icon: const Icon(Icons.location_city_rounded, size: 18),
+                            label: const Text('اختر مدينة'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Automatic Notifications Section
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.notifications_active_outlined,
+                              color: AppColors.primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'التنبيهات التلقائية',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'تُضبط مواعيد التنبيه تلقائياً حسب موقعك الحالي',
+                        style: TextStyle(fontSize: 11, color: AppColors.textLight),
+                      ),
+                      const Divider(height: 18),
+                      const Text(
+                        'تنبيهات الصلوات الخمس',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      for (final prayer in AppConstants.prayerNames)
+                        SwitchListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.prayerNotifEnabled[prayer] ?? true,
+                          activeThumbColor: AppColors.primary,
+                          title: Text('صلاة $prayer'),
+                          onChanged: (val) => ref
+                              .read(homeActionsProvider)
+                              .updatePrayerNotification(prayer, enabled: val),
+                        ),
+                      const Divider(height: 18),
+                      const Text(
+                        'تنبيهات الصيام',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFE65100),
+                        ),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: settings.fastingMonThuNotifEnabled,
+                        activeThumbColor: const Color(0xFFE65100),
+                        title: const Text('صيام الاثنين والخميس'),
+                        onChanged: (val) => ref
+                            .read(homeActionsProvider)
+                            .updateFastingNotifications(monThu: val),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: settings.fastingWhiteDaysNotifEnabled,
+                        activeThumbColor: const Color(0xFFE65100),
+                        title: const Text('الأيام القمرية (13، 14، 15 هـ)'),
+                        onChanged: (val) => ref
+                            .read(homeActionsProvider)
+                            .updateFastingNotifications(whiteDays: val),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: settings.fastingSpecialDaysNotifEnabled,
+                        activeThumbColor: const Color(0xFFE65100),
+                        title: const Text('الأيام الخاصة (عاشوراء، عرفة...)'),
+                        onChanged: (val) => ref
+                            .read(homeActionsProvider)
+                            .updateFastingNotifications(specialDays: val),
+                      ),
+                    ],
+                  ),
+                ),
+
                 // About App Card
                 AppCard(
                   child: Column(
@@ -274,6 +420,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     }
+  }
+
+  void _showCityPicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اختر المدينة'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 340,
+          child: ListView.builder(
+            itemCount: PrayerTimeService.presetCities.length,
+            itemBuilder: (_, index) {
+              final city = PrayerTimeService.presetCities[index];
+              return ListTile(
+                leading: const Icon(Icons.location_city, color: AppColors.primary),
+                title: Text(city.name),
+                onTap: () {
+                  ref.read(homeActionsProvider).updateLocation(
+                        latitude: city.latitude,
+                        longitude: city.longitude,
+                        locationName: city.name,
+                        autoLocationEnabled: false,
+                      );
+                  Navigator.pop(ctx);
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _confirmResetData() {

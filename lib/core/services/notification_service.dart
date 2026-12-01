@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
+import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -114,18 +115,21 @@ class NotificationService {
   }
 
   Future<void> _syncPrayerNotifications(AppSettings settings) async {
+    final calculatedTimes = PrayerTimeService.getPrayerTimes(
+      settings.latitude,
+      settings.longitude,
+    );
+
     for (int i = 0; i < AppConstants.prayerNames.length; i++) {
       final prayer = AppConstants.prayerNames[i];
       final id = 100 + i;
-      final enabled = settings.prayerNotifEnabled[prayer] ?? false;
+      final enabled = settings.prayerNotifEnabled[prayer] ?? true;
 
       await _plugin.cancel(id: id);
       if (!enabled) continue;
 
-      final timeStr = settings.prayerNotifTimes[prayer] ??
-          AppSettings.defaultPrayerNotifTimes[prayer]!;
-      final parsed = _parseTime(timeStr);
-      final scheduled = _nextInstanceOfTime(parsed.$1, parsed.$2);
+      final dt = calculatedTimes[prayer]!;
+      final scheduled = _nextInstanceOfTime(dt.hour, dt.minute);
 
       await _plugin.zonedSchedule(
         id: id,

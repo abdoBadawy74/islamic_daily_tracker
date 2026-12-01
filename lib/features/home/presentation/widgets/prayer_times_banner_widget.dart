@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
+import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -10,59 +12,26 @@ class PrayerTimesBannerWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settingsAsync = ref.watch(appSettingsProvider);
-    final settings = settingsAsync.value ?? const AppSettings();
-    final homeActions = ref.read(homeActionsProvider);
+    final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
+    final calculated = PrayerTimeService.getPrayerTimes(
+      settings.latitude,
+      settings.longitude,
+    );
 
-    final items = <_PrayerTimeEntry>[
-      _PrayerTimeEntry(
-        name: 'الفجر',
-        hhmm: settings.prayerNotifTimes['الفجر'] ??
-            AppSettings.defaultPrayerNotifTimes['الفجر']!,
-        icon: Icons.wb_twilight_rounded,
-        isShuruq: false,
-      ),
-      _PrayerTimeEntry(
-        name: 'الشروق',
-        hhmm: settings.shuruqTime,
-        icon: Icons.wb_sunny_outlined,
-        isShuruq: true,
-      ),
-      _PrayerTimeEntry(
-        name: 'الظهر',
-        hhmm: settings.prayerNotifTimes['الظهر'] ??
-            AppSettings.defaultPrayerNotifTimes['الظهر']!,
-        icon: Icons.wb_sunny_rounded,
-        isShuruq: false,
-      ),
-      _PrayerTimeEntry(
-        name: 'العصر',
-        hhmm: settings.prayerNotifTimes['العصر'] ??
-            AppSettings.defaultPrayerNotifTimes['العصر']!,
-        icon: Icons.light_mode_outlined,
-        isShuruq: false,
-      ),
-      _PrayerTimeEntry(
-        name: 'المغرب',
-        hhmm: settings.prayerNotifTimes['المغرب'] ??
-            AppSettings.defaultPrayerNotifTimes['المغرب']!,
-        icon: Icons.nights_stay_outlined,
-        isShuruq: false,
-      ),
-      _PrayerTimeEntry(
-        name: 'العشاء',
-        hhmm: settings.prayerNotifTimes['العشاء'] ??
-            AppSettings.defaultPrayerNotifTimes['العشاء']!,
-        icon: Icons.bedtime_outlined,
-        isShuruq: false,
-      ),
-    ];
-
-    final nextName = _findNextPrayerName(items);
+    final now = DateTime.now();
+    String? nextPrayer;
+    for (final name in AppConstants.prayerNames) {
+      final dt = calculated[name]!;
+      if (dt.isAfter(now)) {
+        nextPrayer = name;
+        break;
+      }
+    }
+    nextPrayer ??= AppConstants.prayerNames.first;
 
     return AppCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -78,14 +47,14 @@ class PrayerTimesBannerWidget extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(
-                      Icons.schedule_rounded,
+                      Icons.mosque_outlined,
                       color: AppColors.primary,
                       size: 18,
                     ),
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'مواقيت الصلاة والشروق',
+                    'مواقيت الصلاة',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -94,158 +63,106 @@ class PrayerTimesBannerWidget extends ConsumerWidget {
                   ),
                 ],
               ),
-              const Text(
-                'اضغط لتعديل الوقت',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textLight,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 13,
+                    color: AppColors.emerald,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    settings.locationName,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.emerald,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
           const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: items.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.38,
-            ),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final isNext = item.name == nextName;
-              final accent = item.isShuruq
-                  ? AppColors.goldDark
-                  : isNext
-                      ? AppColors.primaryDark
-                      : AppColors.primary;
 
-              return InkWell(
-                onTap: () => _pickTime(context, homeActions, item),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isNext
-                        ? AppColors.primary.withValues(alpha: 0.12)
-                        : AppColors.beigeLight,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isNext
-                          ? AppColors.primary
-                          : AppColors.beigeDark.withValues(alpha: 0.7),
-                      width: isNext ? 1.5 : 1,
+          // All 5 prayers in a single horizontal row, read-only
+          Row(
+            children: [
+              for (int i = 0; i < AppConstants.prayerNames.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: _PrayerTimeChip(
+                    name: AppConstants.prayerNames[i],
+                    time: PrayerTimeService.formatArabic12h(
+                      calculated[AppConstants.prayerNames[i]]!,
                     ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(item.icon, size: 14, color: accent),
-                          const SizedBox(width: 4),
-                          Text(
-                            item.name,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: isNext
-                                  ? AppColors.primaryDark
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatArabic12h(item.hhmm),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: accent,
-                        ),
-                      ),
-                    ],
+                    isNext: AppConstants.prayerNames[i] == nextPrayer,
                   ),
                 ),
-              );
-            },
+              ],
+            ],
           ),
         ],
       ),
     );
   }
-
-  String _findNextPrayerName(List<_PrayerTimeEntry> items) {
-    final now = DateTime.now();
-    final nowMinutes = now.hour * 60 + now.minute;
-    for (final item in items) {
-      final mins = _toMinutes(item.hhmm);
-      if (mins > nowMinutes) return item.name;
-    }
-    return items.first.name;
-  }
-
-  int _toMinutes(String hhmm) {
-    final parts = hhmm.split(':');
-    final h = int.tryParse(parts[0]) ?? 0;
-    final m = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
-    return h * 60 + m;
-  }
-
-  String _formatArabic12h(String hhmm) {
-    final parts = hhmm.split(':');
-    final h = (int.tryParse(parts[0]) ?? 0).clamp(0, 23);
-    final m = (int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0).clamp(0, 59);
-    final isPm = h >= 12;
-    final h12 = h % 12 == 0 ? 12 : h % 12;
-    final mm = m.toString().padLeft(2, '0');
-    return '$h12:$mm ${isPm ? 'م' : 'ص'}';
-  }
-
-  Future<void> _pickTime(
-    BuildContext context,
-    HomeActions homeActions,
-    _PrayerTimeEntry item,
-  ) async {
-    final parts = item.hhmm.split(':');
-    final initial = TimeOfDay(
-      hour: int.tryParse(parts[0]) ?? 6,
-      minute: int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0,
-    );
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-      helpText: 'تحديد وقت ${item.name}',
-    );
-    if (picked == null) return;
-
-    final formatted =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-    if (item.isShuruq) {
-      await homeActions.updateShuruqTime(formatted);
-    } else {
-      await homeActions.updatePrayerNotification(item.name, time: formatted);
-    }
-  }
 }
 
-class _PrayerTimeEntry {
+class _PrayerTimeChip extends StatelessWidget {
   final String name;
-  final String hhmm;
-  final IconData icon;
-  final bool isShuruq;
+  final String time;
+  final bool isNext;
 
-  const _PrayerTimeEntry({
+  const _PrayerTimeChip({
     required this.name,
-    required this.hhmm,
-    required this.icon,
-    required this.isShuruq,
+    required this.time,
+    required this.isNext,
   });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: isNext
+            ? AppColors.primary.withValues(alpha: 0.12)
+            : AppColors.beigeLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isNext
+              ? AppColors.primary
+              : AppColors.beigeDark.withValues(alpha: 0.7),
+          width: isNext ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: isNext ? AppColors.primaryDark : AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              time,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isNext ? AppColors.primaryDark : AppColors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

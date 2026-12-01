@@ -8,6 +8,7 @@ import 'package:islamic_daily_tracker/features/azkar/presentation/screens/electr
 import 'package:islamic_daily_tracker/features/azkar/providers/azkar_providers.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
+import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class QuranDhikrCategoryScreen extends ConsumerWidget {
   const QuranDhikrCategoryScreen({super.key});
@@ -17,6 +18,19 @@ class QuranDhikrCategoryScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('القرآن والذكر والدعاء'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            tooltip: 'إضافة عبادة',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) =>
+                    const AddEditWorshipDialog(initialCategory: 'azkar'),
+              );
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 12),

@@ -6,6 +6,8 @@ import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
+import 'package:islamic_daily_tracker/features/worship/providers/worship_providers.dart';
 
 class DailyWorshipCard extends ConsumerWidget {
   final WorshipModel worship;
@@ -69,7 +71,54 @@ class DailyWorshipCard extends ConsumerWidget {
             ),
             const SizedBox(width: 2),
           ],
+          // Interactive Action based on Type
           _buildActionWidget(context, homeActions),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, size: 18, color: AppColors.textLight),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            onSelected: (value) {
+              if (value == 'edit') {
+                showDialog(
+                  context: context,
+                  builder: (_) => AddEditWorshipDialog(worshipToEdit: worship),
+                );
+              } else if (value == 'delete') {
+                _confirmDelete(context, ref);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('تعديل')),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('حذف', style: TextStyle(color: AppColors.error)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف العبادة'),
+        content: Text('هل تريد حذف "${worship.name}"؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () {
+              ref.read(worshipControllerProvider).deleteWorship(worship.id);
+              Navigator.pop(ctx);
+            },
+            child: const Text('حذف'),
+          ),
         ],
       ),
     );

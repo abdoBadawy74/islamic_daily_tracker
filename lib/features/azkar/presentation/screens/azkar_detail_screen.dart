@@ -18,7 +18,14 @@ class AzkarDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
+  final PageController _pageController = PageController();
   int _currentIndex = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,15 +56,18 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
             _currentIndex = items.length - 1;
           }
 
-          final currentItem = items[_currentIndex];
           final progress = progressAsync.value ??
-              const CategoryProgressSummary(totalItems: 0, completedItems: 0, percentage: 0);
+              const CategoryProgressSummary(
+                totalItems: 0,
+                completedItems: 0,
+                percentage: 0,
+              );
 
           return Column(
             children: [
               // Category Overall Progress Bar at Top
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 color: AppColors.surface,
                 child: Column(
                   children: [
@@ -66,7 +76,10 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                       children: [
                         Text(
                           'إنجاز القسم: ${progress.completedItems} من ${items.length} ذكر',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Text(
                           '${progress.percentage.toInt()}%',
@@ -78,7 +91,7 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: LinearPercentIndicator(
@@ -94,148 +107,195 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                 ),
               ),
 
-              // Main Content Scrollable
+              // Swipeable PageView (Right / Left) with minimal scroll
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      // Dhikr Arabic Text Card
-                      AppCard(
-                        margin: EdgeInsets.zero,
-                        padding: const EdgeInsets.all(20),
-                        backgroundColor: AppColors.cardBg,
-                        child: Column(
-                          children: [
-                            // Dhikr number badge
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    'الذكر ${_currentIndex + 1} من ${items.length}',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ),
-                                if (currentItem.isCompleted)
-                                  const Row(
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: items.length,
+                  onPageChanged: (index) {
+                    setState(() => _currentIndex = index);
+                  },
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                      child: Column(
+                        children: [
+                          // Dhikr Card (fills available space, only internal text scrolls if very long)
+                          Expanded(
+                            child: AppCard(
+                              margin: EdgeInsets.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              backgroundColor: AppColors.cardBg,
+                              child: Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Icon(Icons.check_circle, color: AppColors.emerald, size: 16),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'تم',
-                                        style: TextStyle(
-                                          color: AppColors.emerald,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary
+                                              .withValues(alpha: 0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          'الذكر ${index + 1} من ${items.length}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.primary,
+                                          ),
                                         ),
                                       ),
+                                      if (item.isCompleted)
+                                        const Row(
+                                          children: [
+                                            Icon(
+                                              Icons.check_circle,
+                                              color: AppColors.emerald,
+                                              size: 16,
+                                            ),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              'تم',
+                                              style: TextStyle(
+                                                color: AppColors.emerald,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                     ],
                                   ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Authentic Arabic text with elegant separation for Isti'adhah & Basmala
-                            _buildDhikrBody(currentItem.text),
-
-                            const SizedBox(height: 14),
-
-                            // Source / Virtue
-                            if (currentItem.source != null || currentItem.virtue != null) ...[
-                              const Divider(height: 1),
-                              const SizedBox(height: 10),
-                              if (currentItem.source != null)
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.menu_book, size: 13, color: AppColors.goldDark),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'المصدر: ${currentItem.source!}',
-                                      style: const TextStyle(fontSize: 11, color: AppColors.goldDark),
+                                  const SizedBox(height: 10),
+                                  Expanded(
+                                    child: Center(
+                                      child: SingleChildScrollView(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _buildDhikrBody(item.text),
+                                            if (item.source != null ||
+                                                item.virtue != null) ...[
+                                              const SizedBox(height: 10),
+                                              const Divider(height: 1),
+                                              const SizedBox(height: 8),
+                                              if (item.source != null)
+                                                Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.menu_book,
+                                                      size: 12,
+                                                      color: AppColors.goldDark,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Flexible(
+                                                      child: Text(
+                                                        'المصدر: ${item.source!}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          color:
+                                                              AppColors.goldDark,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              if (item.virtue != null) ...[
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  item.virtue!,
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color:
+                                                        AppColors.textSecondary,
+                                                    fontStyle: FontStyle.italic,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  ],
-                                ),
-                              if (currentItem.virtue != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  currentItem.virtue!,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
-                                    fontStyle: FontStyle.italic,
                                   ),
-                                ),
-                              ],
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
 
-                      // Interactive Counter Widget
-                      DhikrCounterWidget(
-                        item: currentItem,
-                        onIncrement: () {
-                          actions.incrementDhikr(currentItem, widget.category.id);
-                        },
-                        onReset: () {
-                          actions.resetDhikr(currentItem, widget.category.id);
-                        },
+                          // Pinned Interactive Counter Widget (Auto-advances on completion)
+                          DhikrCounterWidget(
+                            item: item,
+                            onIncrement: () async {
+                              final willComplete =
+                                  item.currentCount + 1 >= item.repetitions;
+                              await actions.incrementDhikr(
+                                item,
+                                widget.category.id,
+                              );
+                              if (willComplete &&
+                                  index < items.length - 1 &&
+                                  mounted) {
+                                await Future.delayed(
+                                  const Duration(milliseconds: 220),
+                                );
+                                if (mounted && _pageController.hasClients) {
+                                  _pageController.nextPage(
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeOutCubic,
+                                  );
+                                }
+                              }
+                            },
+                            onReset: () {
+                              actions.resetDhikr(item, widget.category.id);
+                            },
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
 
-              // Bottom Navigation Controls between items
+              // Subtle Swipe Indicator Footer (replaces Next/Previous buttons)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: const BoxDecoration(
                   color: AppColors.cardBg,
                   border: Border(top: BorderSide(color: AppColors.beigeDark)),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // Previous Dhikr Button
-                    ElevatedButton.icon(
-                      onPressed: _currentIndex > 0
-                          ? () => setState(() => _currentIndex--)
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.surface,
-                        foregroundColor: AppColors.textPrimary,
-                        elevation: 0,
-                      ),
-                      icon: const Icon(Icons.arrow_forward_ios, size: 14),
-                      label: const Text('السابق'),
+                    const Icon(
+                      Icons.swipe_rounded,
+                      size: 16,
+                      color: AppColors.textLight,
                     ),
-
-                    // Quick Jump Dots / Indicators
+                    const SizedBox(width: 8),
                     Text(
-                      '${_currentIndex + 1} / ${items.length}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-
-                    // Next Dhikr Button
-                    ElevatedButton.icon(
-                      onPressed: _currentIndex < items.length - 1
-                          ? () => setState(() => _currentIndex++)
-                          : null,
-                      icon: const Icon(Icons.arrow_back_ios, size: 14),
-                      label: const Text('التالي'),
+                      'اسحب يميناً أو يساراً للتنقل  •  ${_currentIndex + 1} / ${items.length}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -250,6 +310,10 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
   }
 
   Widget _buildDhikrBody(String rawText) {
+    final isLong = rawText.length > 220;
+    final fontSize = isLong ? 16.5 : 19.0;
+    final lineHeight = isLong ? 1.6 : 1.78;
+
     final parts = rawText
         .split('\n\n')
         .map((p) => p.trim())
@@ -260,10 +324,10 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
       return Text(
         rawText,
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 20,
+        style: TextStyle(
+          fontSize: fontSize,
           fontWeight: FontWeight.bold,
-          height: 1.85,
+          height: lineHeight,
           color: AppColors.textPrimary,
         ),
       );
@@ -271,23 +335,24 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
 
     return Column(
       children: parts.map((part) {
-        final isIstiadha = part.contains('أَعُوذُ بِاللهِ مِنَ الشَّيْطَانِ الرَّجِيمِ');
+        final isIstiadha =
+            part.contains('أَعُوذُ بِاللهِ مِنَ الشَّيْطَانِ الرَّجِيمِ');
         final isBasmala = part.contains('بِسْمِ اللهِ الرَّحْمَٰنِ الرَّحِيمِ');
 
         if (isIstiadha) {
           return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
             ),
             child: Text(
               part,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 15,
+                fontSize: 14,
                 fontWeight: FontWeight.bold,
                 color: AppColors.primaryDark,
               ),
@@ -297,13 +362,13 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
 
         if (isBasmala) {
           return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             child: Text(
               part,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.bold,
                 color: AppColors.primaryDark,
               ),
@@ -312,14 +377,14 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
         }
 
         return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 3),
           child: Text(
             part,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 20,
+            style: TextStyle(
+              fontSize: fontSize,
               fontWeight: FontWeight.bold,
-              height: 1.85,
+              height: lineHeight,
               color: AppColors.textPrimary,
             ),
           ),
@@ -333,7 +398,9 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إعادة تصفير العدادات'),
-        content: Text('هل ترغب في إعادة تصفير جميع عدادات أذكار "${widget.category.name}"؟'),
+        content: Text(
+          'هل ترغب في إعادة تصفير جميع عدادات أذكار "${widget.category.name}"؟',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
