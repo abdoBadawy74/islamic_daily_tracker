@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
@@ -39,28 +41,26 @@ class DateHeaderWidget extends ConsumerWidget {
           // Top Row: Greeting & Settings Icon
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    userName.isNotEmpty ? 'السلام عليكم، $userName' : 'السلام عليكم ورحمة الله',
-                    style: const TextStyle(
-                      color: AppColors.textOnPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      userName.isNotEmpty
+                          ? 'السلام عليكم، $userName'
+                          : 'السلام عليكم ورحمة الله',
+                      style: const TextStyle(
+                        color: AppColors.textOnPrimary,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    '«أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»',
-                    style: TextStyle(
-                      color: AppColors.goldLight,
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    const _RotatingInspirationText(),
+                  ],
+                ),
               ),
               IconButton(
                 onPressed: () {
@@ -182,6 +182,67 @@ class DateHeaderWidget extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _RotatingInspirationText extends StatefulWidget {
+  const _RotatingInspirationText();
+
+  @override
+  State<_RotatingInspirationText> createState() =>
+      _RotatingInspirationTextState();
+}
+
+class _RotatingInspirationTextState extends State<_RotatingInspirationText> {
+  static const List<String> _quotes = [
+    '«أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»',
+    '﴿فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ﴾',
+    '﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾',
+    '﴿وَقَالَ رَبُّكُمُ ادْعُونِي أَسْتَجِبْ لَكُمْ﴾',
+    '«الدُّعَاءُ هُوَ الْعِبَادَةُ»',
+    '«مَثَلُ الَّذِي يَذْكُرُ رَبَّهُ وَالَّذِي لَا يَذْكُرُ رَبَّهُ مَثَلُ الْحَيِّ وَالْمَيِّتِ»',
+    '«لَا يَزَالُ لِسَانُكَ رَطْبًا مِنْ ذِكْرِ اللَّهِ»',
+    '﴿وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ﴾',
+    '«أَقْرَبُ مَا يَكُونُ الْعَبْدُ مِنْ رَبِّهِ وَهُوَ سَاجِدٌ فَأَكْثِرُوا الدُّعَاءَ»',
+    '﴿وَاذْكُرْ رَبَّكَ فِي نَفْسِكَ تَضَرُّعًا وَخِيفَةً﴾',
+    '«مَنْ صَلَّى عَلَيَّ صَلَاةً صَلَّى اللَّهُ عَلَيْهِ بِهَا عَشْرًا»',
+  ];
+
+  int _index = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 40), (_) {
+      if (!mounted) return;
+      setState(() {
+        _index = (_index + 1) % _quotes.length;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 500),
+      child: Text(
+        _quotes[_index],
+        key: ValueKey<int>(_index),
+        style: const TextStyle(
+          color: AppColors.goldLight,
+          fontSize: 12,
+          fontStyle: FontStyle.italic,
+          height: 1.4,
+        ),
       ),
     );
   }

@@ -7,6 +7,7 @@ class AppSettings {
   // Prayer Notifications (keyed by prayer name: الفجر, الظهر, العصر, المغرب, العشاء)
   final Map<String, bool> prayerNotifEnabled;
   final Map<String, String> prayerNotifTimes; // HH:mm format
+  final String shuruqTime; // HH:mm format
 
   // Fasting Notifications
   final bool fastingMonThuNotifEnabled;
@@ -37,6 +38,7 @@ class AppSettings {
     this.defaultDhikrTarget = 100,
     this.prayerNotifEnabled = defaultPrayerNotifEnabled,
     this.prayerNotifTimes = defaultPrayerNotifTimes,
+    this.shuruqTime = '06:25',
     this.fastingMonThuNotifEnabled = false,
     this.fastingWhiteDaysNotifEnabled = false,
     this.fastingSpecialDaysNotifEnabled = false,
@@ -50,6 +52,7 @@ class AppSettings {
     int? defaultDhikrTarget,
     Map<String, bool>? prayerNotifEnabled,
     Map<String, String>? prayerNotifTimes,
+    String? shuruqTime,
     bool? fastingMonThuNotifEnabled,
     bool? fastingWhiteDaysNotifEnabled,
     bool? fastingSpecialDaysNotifEnabled,
@@ -62,6 +65,7 @@ class AppSettings {
       defaultDhikrTarget: defaultDhikrTarget ?? this.defaultDhikrTarget,
       prayerNotifEnabled: prayerNotifEnabled ?? this.prayerNotifEnabled,
       prayerNotifTimes: prayerNotifTimes ?? this.prayerNotifTimes,
+      shuruqTime: shuruqTime ?? this.shuruqTime,
       fastingMonThuNotifEnabled:
           fastingMonThuNotifEnabled ?? this.fastingMonThuNotifEnabled,
       fastingWhiteDaysNotifEnabled:
@@ -78,6 +82,7 @@ class AppSettings {
       'is_ramadan_mode': isRamadanMode ? '1' : '0',
       'daily_quran_target': dailyQuranTarget.toString(),
       'default_dhikr_target': defaultDhikrTarget.toString(),
+      'shuruq_time': shuruqTime,
       'fasting_mon_thu_notif': fastingMonThuNotifEnabled ? '1' : '0',
       'fasting_white_days_notif': fastingWhiteDaysNotifEnabled ? '1' : '0',
       'fasting_special_days_notif': fastingSpecialDaysNotifEnabled ? '1' : '0',
@@ -109,6 +114,7 @@ class AppSettings {
       defaultDhikrTarget: int.tryParse(map['default_dhikr_target'] ?? '100') ?? 100,
       prayerNotifEnabled: enabledMap,
       prayerNotifTimes: timesMap,
+      shuruqTime: map['shuruq_time'] ?? '06:25',
       fastingMonThuNotifEnabled: map['fasting_mon_thu_notif'] == '1',
       fastingWhiteDaysNotifEnabled: map['fasting_white_days_notif'] == '1',
       fastingSpecialDaysNotifEnabled: map['fasting_special_days_notif'] == '1',

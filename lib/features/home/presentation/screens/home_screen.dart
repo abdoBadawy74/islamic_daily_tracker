@@ -8,8 +8,8 @@ import 'package:islamic_daily_tracker/features/home/presentation/screens/fasting
 import 'package:islamic_daily_tracker/features/home/presentation/screens/other_worships_category_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/prayer_category_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/quran_dhikr_category_screen.dart';
-import 'package:islamic_daily_tracker/features/home/presentation/widgets/daily_progress_widget.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/date_header_widget.dart';
+import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_times_banner_widget.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -55,8 +55,8 @@ class HomeScreen extends ConsumerWidget {
 
               const SizedBox(height: 8),
 
-              // Evaluation / Daily Progress Card at top
-              const DailyProgressWidget(),
+              // Prayers & Shuruq times banner
+              const PrayerTimesBannerWidget(),
 
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 12, 20, 10),

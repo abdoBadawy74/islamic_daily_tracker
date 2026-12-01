@@ -246,6 +246,14 @@ class HomeActions {
     _ref.invalidate(appSettingsProvider);
   }
 
+  Future<void> updateShuruqTime(String time) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
+    final updated = current.copyWith(shuruqTime: time);
+    await repo.saveAllSettings(updated);
+    _ref.invalidate(appSettingsProvider);
+  }
+
   Future<void> updateFastingNotifications({
     bool? monThu,
     bool? whiteDays,
