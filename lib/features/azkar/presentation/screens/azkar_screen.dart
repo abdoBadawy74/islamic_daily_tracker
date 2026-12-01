@@ -176,29 +176,95 @@ class AzkarScreen extends ConsumerWidget {
 
               const SizedBox(height: 10),
 
-              // Categories Header
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'أبواب الأذكار والأدعية',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                    ),
-                    Text(
-                      '${categories.length} أبواب مباركة',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
+              // Split Categories into Daily Azkar and Ahl Al-Sunnah Awrad
+              Builder(
+                builder: (context) {
+                  final dailyAzkar = categories.where((c) => !c.name.startsWith('وِرْدُ')).toList();
+                  final ahlSunnahAwrad = categories.where((c) => c.name.startsWith('وِرْدُ')).toList();
 
-              // Categories List
-              ...categories.map((cat) => _CategoryCard(category: cat)),
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Section 1: Daily Azkar Header
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'أذكار اليوم والليلة',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
+                            ),
+                            Text(
+                              '${dailyAzkar.length} أبواب',
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ...dailyAzkar.map((cat) => _CategoryCard(category: cat)),
+
+                      const SizedBox(height: 14),
+
+                      // Section 2: Ahl Al-Sunnah Awrad Banner Header
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF133E2B), Color(0xFF1B5E20)],
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.gold.withValues(alpha: 0.2),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.menu_book_rounded, color: AppColors.goldLight, size: 22),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'أوراد أهل السنة والجماعة',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'الأوراد الثابتة من الكتاب والسنة (الثناء، الاستعاذة، السؤالات، وغيرها)',
+                                    style: TextStyle(
+                                      color: AppColors.goldLight,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      ...ahlSunnahAwrad.map((cat) => _CategoryCard(category: cat, isAhlSunnah: true)),
+                    ],
+                  );
+                },
+              ),
             ],
           );
         },
@@ -211,15 +277,22 @@ class AzkarScreen extends ConsumerWidget {
 
 class _CategoryCard extends ConsumerWidget {
   final AzkarCategory category;
+  final bool isAhlSunnah;
 
-  const _CategoryCard({required this.category});
+  const _CategoryCard({
+    required this.category,
+    this.isAhlSunnah = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progressAsync = ref.watch(categoryProgressProvider(category.id));
 
     return AppCard(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      border: isAhlSunnah
+          ? Border.all(color: AppColors.gold.withValues(alpha: 0.4), width: 1.2)
+          : null,
       onTap: () {
         Navigator.push(
           context,
@@ -236,12 +309,14 @@ class _CategoryCard extends ConsumerWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: isAhlSunnah
+                      ? const Color(0xFF133E2B).withValues(alpha: 0.1)
+                      : AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   WorshipIcons.getIcon(category.iconName),
-                  color: AppColors.primary,
+                  color: isAhlSunnah ? const Color(0xFF133E2B) : AppColors.primary,
                   size: 24,
                 ),
               ),
@@ -250,13 +325,31 @@ class _CategoryCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      category.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            category.name,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isAhlSunnah ? const Color(0xFF133E2B) : AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (isAhlSunnah)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.goldLight.withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'أهل السنة',
+                              style: TextStyle(fontSize: 10, color: AppColors.goldDark, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     progressAsync.when(

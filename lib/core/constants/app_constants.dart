@@ -54,17 +54,25 @@ class AppConstants {
     {'name': 'الاعتكاف', 'type': 'boolean', 'category': 'general', 'icon': 'mosque'},
   ];
 
-  // Azkar Categories
+  // Azkar Categories & Awrad Ahl Al-Sunnah
   static const List<String> azkarCategories = [
     'أذكار الصباح',
     'أذكار المساء',
     'أذكار النوم',
     'أذكار الاستيقاظ',
     'أذكار بعد الصلاة',
+    'وِرْدُ الثناء والتمجيد',
+    'وِرْدُ الاستعاذات والتحصين',
+    'وِرْدُ الصلاة على النبي ﷺ',
+    'وِرْدُ الاستغفار والتوبة',
+    'وِرْدُ السؤالات وجوامع الدعاء',
+    'وِرْدُ الكرب والهم والحزن',
+    'وِرْدُ الرقية الشرعية والشفاء',
+    'وِرْدُ الشكر والحمد',
     'أذكار متنوعة',
   ];
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 4;
+  static const int dbVersion = 5;
 }
