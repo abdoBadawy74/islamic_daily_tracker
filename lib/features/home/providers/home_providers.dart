@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
+import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
@@ -217,6 +218,55 @@ class HomeActions {
 
     await repo.saveRecord(record);
     _ref.invalidate(dailyRecordsProvider);
+  }
+
+  Future<void> updatePrayerNotification(
+    String prayerName, {
+    bool? enabled,
+    String? time,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
+    if (enabled == true) {
+      await NotificationService().requestPermissions();
+    }
+
+    final newEnabled = Map<String, bool>.from(current.prayerNotifEnabled);
+    if (enabled != null) newEnabled[prayerName] = enabled;
+
+    final newTimes = Map<String, String>.from(current.prayerNotifTimes);
+    if (time != null) newTimes[prayerName] = time;
+
+    final updated = current.copyWith(
+      prayerNotifEnabled: newEnabled,
+      prayerNotifTimes: newTimes,
+    );
+    await repo.saveAllSettings(updated);
+    await NotificationService().syncAllNotifications(updated);
+    _ref.invalidate(appSettingsProvider);
+  }
+
+  Future<void> updateFastingNotifications({
+    bool? monThu,
+    bool? whiteDays,
+    bool? specialDays,
+    String? time,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
+    if (monThu == true || whiteDays == true || specialDays == true) {
+      await NotificationService().requestPermissions();
+    }
+
+    final updated = current.copyWith(
+      fastingMonThuNotifEnabled: monThu,
+      fastingWhiteDaysNotifEnabled: whiteDays,
+      fastingSpecialDaysNotifEnabled: specialDays,
+      fastingNotifTime: time,
+    );
+    await repo.saveAllSettings(updated);
+    await NotificationService().syncAllNotifications(updated);
+    _ref.invalidate(appSettingsProvider);
   }
 }
 

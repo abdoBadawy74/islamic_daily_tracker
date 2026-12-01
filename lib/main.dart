@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_theme.dart';
 import 'package:islamic_daily_tracker/data/datasources/local/database_helper.dart';
 import 'package:islamic_daily_tracker/navigation/main_shell.dart';
@@ -11,6 +12,9 @@ void main() async {
   // Initialize SQLite Database and seed default authentic data
   final dbHelper = DatabaseHelper();
   await dbHelper.database;
+
+  // Initialize Local Notifications
+  await NotificationService().init();
 
   runApp(
     const ProviderScope(

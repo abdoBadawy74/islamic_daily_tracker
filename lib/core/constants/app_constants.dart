@@ -21,27 +21,35 @@ class AppConstants {
     'isha',
   ];
 
-  // Default Worship Items - Arranged Chronologically from Dawn to Night
+  // Default Worship Items - Organized across the 4 main categories
   static const List<Map<String, dynamic>> defaultWorships = [
-    {'name': 'أذكار الصباح', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunrise'},
-    {'name': 'جلسة الشروق', 'type': 'boolean', 'category': 'prayer', 'icon': 'sunrise'},
-    {'name': 'صلاة الضحى', 'type': 'boolean', 'category': 'prayer', 'icon': 'sun'},
-    {'name': 'صلاة الجماعة', 'type': 'counter', 'category': 'prayer', 'icon': 'mosque', 'target': 5},
+    // 1. الصلاة (الفرائض الخمس تُسجل في متتبع الصلوات)
     {'name': 'تكبيرة الإحرام', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 5},
     {'name': 'النوافل', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 12},
-    {'name': 'الصيام', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
-    {'name': 'طلب العلم', 'type': 'boolean', 'category': 'knowledge', 'icon': 'book'},
+    {'name': 'صلاة الضحى', 'type': 'boolean', 'category': 'prayer', 'icon': 'sun'},
+    {'name': 'القيام', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
+    {'name': 'الوتر', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
+
+    // 2. القرآن والأذكار والدعاء
     {'name': 'ورد القرآن', 'type': 'quantity', 'category': 'quran', 'icon': 'quran', 'target': 4},
+    {'name': 'أذكار الصباح', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunrise'},
+    {'name': 'أذكار المساء', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunset'},
+    {'name': 'أذكار النوم', 'type': 'boolean', 'category': 'azkar', 'icon': 'sleep'},
+    {'name': 'الدعاء', 'type': 'boolean', 'category': 'dua', 'icon': 'hands'},
+
+    // 3. الصيام
+    {'name': 'الاثنين والخميس', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+    {'name': 'الأيام القمرية', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+    {'name': 'الأيام الخاصة (عاشوراء وغيرها)', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+
+    // 4. عبادات أخرى
     {'name': 'الصدقة', 'type': 'boolean', 'category': 'charity', 'icon': 'charity'},
     {'name': 'عمل خفي', 'type': 'boolean', 'category': 'general', 'icon': 'secret'},
+    {'name': 'جلسة الشروق', 'type': 'boolean', 'category': 'general', 'icon': 'sunrise'},
     {'name': 'تنظيم الوقت', 'type': 'boolean', 'category': 'general', 'icon': 'clock'},
-    {'name': 'أذكار المساء', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunset'},
-    {'name': 'الدعاء', 'type': 'boolean', 'category': 'dua', 'icon': 'hands'},
-    {'name': 'القيام', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
-    {'name': 'صلاة الوتر', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
-    {'name': 'أذكار النوم', 'type': 'boolean', 'category': 'azkar', 'icon': 'sleep'},
-    {'name': 'التوبة والاستغفار', 'type': 'counter', 'category': 'dhikr', 'icon': 'heart', 'target': 100},
+    {'name': 'التوبة', 'type': 'counter', 'category': 'general', 'icon': 'heart', 'target': 100},
     {'name': 'المحاسبة اليومية', 'type': 'boolean', 'category': 'general', 'icon': 'review'},
+    {'name': 'الشكر', 'type': 'boolean', 'category': 'general', 'icon': 'heart'},
   ];
 
   // Ramadan-specific worships
@@ -74,5 +82,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 5;
+  static const int dbVersion = 6;
 }

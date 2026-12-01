@@ -251,10 +251,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _saveSettings() async {
     final repo = ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
     final quranTarget = int.tryParse(_quranTargetController.text.trim()) ?? 20;
     final dhikrTarget = int.tryParse(_dhikrTargetController.text.trim()) ?? 100;
 
-    final updated = AppSettings(
+    final updated = current.copyWith(
       userName: _nameController.text.trim(),
       isRamadanMode: _isRamadanMode,
       dailyQuranTarget: quranTarget,
