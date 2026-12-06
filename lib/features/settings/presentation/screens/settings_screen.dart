@@ -26,6 +26,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _dhikrTargetController = TextEditingController();
   bool _isRamadanMode = false;
   bool _isLoaded = false;
+  bool _hasUnsavedChanges = false;
+  String _selectedAdhanKey = 'adhan_qatami';
+  bool _adhanEnabled = true;
 
   @override
   void dispose() {
@@ -41,6 +44,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _quranTargetController.text = settings.dailyQuranTarget.toString();
       _dhikrTargetController.text = settings.defaultDhikrTarget.toString();
       _isRamadanMode = settings.isRamadanMode;
+      _selectedAdhanKey = settings.selectedAdhanKey;
+      _adhanEnabled = settings.adhanEnabled;
       _isLoaded = true;
     }
   }
@@ -49,23 +54,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(appSettingsProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الإعدادات والملف الشخصي'),
-        actions: [
-          TextButton(
-            onPressed: _saveSettings,
-            child: const Text(
-              'حفظ',
-              style: TextStyle(
-                color: AppColors.textOnPrimary,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+    return PopScope(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !_hasUnsavedChanges) return;
+        final shouldSave = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('حفظ التغييرات'),
+            content: const Text('هل تريد حفظ التغييرات قبل الخروج؟'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('لا'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('نعم'),
+              ),
+            ],
+          ),
+        );
+        if (!context.mounted) return;
+        if (shouldSave == true) {
+          await _saveSettings(popAfter: true);
+        } else if (shouldSave == false) {
+          setState(() => _hasUnsavedChanges = false);
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الإعدادات والملف الشخصي'),
+          actions: [
+            TextButton(
+              onPressed: () => _saveSettings(),
+              child: const Text(
+                'حفظ',
+                style: TextStyle(
+                  color: AppColors.textOnPrimary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       body: settingsAsync.when(
         data: (settings) {
           _initFields(settings);
@@ -93,6 +127,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(height: 14),
                       TextField(
                         controller: _nameController,
+                        onChanged: (_) =>
+                            setState(() => _hasUnsavedChanges = true),
                         decoration: const InputDecoration(
                           labelText: 'الاسم الكريم',
                           hintText: 'اكتب اسمك ليظهر في الترحيب اليومي',
@@ -135,7 +171,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                         onChanged: (val) {
-                          setState(() => _isRamadanMode = val);
+                          setState(() {
+                            _isRamadanMode = val;
+                            _hasUnsavedChanges = true;
+                          });
                         },
                       ),
                     ],
@@ -161,6 +200,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       TextField(
                         controller: _quranTargetController,
                         keyboardType: TextInputType.number,
+                        onChanged: (_) =>
+                            setState(() => _hasUnsavedChanges = true),
                         decoration: const InputDecoration(
                           labelText: 'ورد القرآن المستهدف يوميًا',
                           suffixText: 'ربع',
@@ -171,6 +212,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       TextField(
                         controller: _dhikrTargetController,
                         keyboardType: TextInputType.number,
+                        onChanged: (_) =>
+                            setState(() => _hasUnsavedChanges = true),
                         decoration: const InputDecoration(
                           labelText: 'الهدف الافتراضي للذكر والتسبيح',
                           suffixText: 'مرة',
@@ -333,73 +376,75 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       SwitchListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        value: settings.adhanEnabled,
+                        value: _adhanEnabled,
                         activeThumbColor: AppColors.primary,
                         title: const Text('تشغيل صوت الأذان مع تنبيه الصلاة'),
-                        onChanged: (val) => ref
-                            .read(homeActionsProvider)
-                            .updateAdhanSettings(adhanEnabled: val),
+                        onChanged: (val) {
+                          setState(() => _adhanEnabled = val);
+                          ref
+                              .read(homeActionsProvider)
+                              .updateAdhanSettings(adhanEnabled: val);
+                        },
                       ),
-                      if (settings.adhanEnabled) ...[
+                      if (_adhanEnabled) ...[
                         const SizedBox(height: 4),
-                        for (final entry
-                            in NotificationService.builtInAdhans.entries)
-                          RadioListTile<String>(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            value: entry.key,
-                            groupValue: settings.selectedAdhanKey,
-                            activeColor: AppColors.primary,
-                            title: Text(
-                              entry.value,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            secondary: IconButton(
-                              icon: const Icon(Icons.play_circle_outline,
-                                  color: AppColors.primary),
-                              tooltip: 'استماع',
-                              onPressed: () => NotificationService()
-                                  .playBuiltInAdhan(entry.key),
-                            ),
-                            onChanged: (val) {
-                              if (val != null) {
-                                ref
-                                    .read(homeActionsProvider)
-                                    .updateAdhanSettings(selectedAdhanKey: val);
-                              }
-                            },
+                        RadioGroup<String>(
+                          groupValue: _selectedAdhanKey,
+                          onChanged: (val) {
+                            if (val == null) return;
+                            setState(() => _selectedAdhanKey = val);
+                            ref
+                                .read(homeActionsProvider)
+                                .updateAdhanSettings(selectedAdhanKey: val);
+                          },
+                          child: Column(
+                            children: [
+                              for (final entry
+                                  in NotificationService.builtInAdhans.entries)
+                                RadioListTile<String>(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: entry.key,
+                                  activeColor: AppColors.primary,
+                                  title: Text(
+                                    entry.value,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  secondary: IconButton(
+                                    icon: const Icon(Icons.play_circle_outline,
+                                        color: AppColors.primary),
+                                    tooltip: 'استماع',
+                                    onPressed: () => NotificationService()
+                                        .playBuiltInAdhan(entry.key),
+                                  ),
+                                ),
+                              if (settings.customAdhanName.isNotEmpty)
+                                RadioListTile<String>(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: 'custom',
+                                  activeColor: AppColors.emerald,
+                                  title: Text(
+                                    'أذان خاص: ${settings.customAdhanName}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.emerald,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  secondary: IconButton(
+                                    icon: const Icon(Icons.play_circle_outline,
+                                        color: AppColors.emerald),
+                                    tooltip: 'استماع',
+                                    onPressed: () => NotificationService()
+                                        .playCustomAdhanFile(
+                                            settings.customAdhanPath),
+                                  ),
+                                ),
+                            ],
                           ),
-                        if (settings.customAdhanName.isNotEmpty)
-                          RadioListTile<String>(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            value: 'custom',
-                            groupValue: settings.selectedAdhanKey,
-                            activeColor: AppColors.emerald,
-                            title: Text(
-                              'أذان خاص: ${settings.customAdhanName}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.emerald,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            secondary: IconButton(
-                              icon: const Icon(Icons.play_circle_outline,
-                                  color: AppColors.emerald),
-                              tooltip: 'استماع',
-                              onPressed: () => NotificationService()
-                                  .playCustomAdhanFile(settings.customAdhanPath),
-                            ),
-                            onChanged: (val) {
-                              if (val != null) {
-                                ref
-                                    .read(homeActionsProvider)
-                                    .updateAdhanSettings(selectedAdhanKey: val);
-                              }
-                            },
-                          ),
+                        ),
                       ],
                       const SizedBox(height: 8),
                       Row(
@@ -514,10 +559,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('خطأ: $err')),
       ),
+    ),
     );
   }
 
-  void _saveSettings() async {
+  Future<void> _saveSettings({bool popAfter = false}) async {
     final repo = ref.read(settingsRepositoryProvider);
     final current = await repo.getSettings();
     final quranTarget = int.tryParse(_quranTargetController.text.trim()) ?? 20;
@@ -535,12 +581,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ref.invalidate(activeWorshipsProvider);
 
     if (mounted) {
+      setState(() => _hasUnsavedChanges = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('تم حفظ الإعدادات بنجاح'),
           backgroundColor: AppColors.primary,
         ),
       );
+      if (popAfter) {
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -558,6 +608,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final targetPath = '${adhanDir.path}/$fileName';
     await picked.copy(targetPath);
 
+    setState(() {
+      _adhanEnabled = true;
+      _selectedAdhanKey = 'custom';
+    });
     await ref.read(homeActionsProvider).updateAdhanSettings(
           adhanEnabled: true,
           selectedAdhanKey: 'custom',

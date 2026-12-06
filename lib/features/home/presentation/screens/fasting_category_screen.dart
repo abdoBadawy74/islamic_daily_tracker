@@ -107,9 +107,12 @@ class FastingCategoryScreen extends ConsumerWidget {
 
             const SizedBox(height: 8),
 
-            // Fasting worship items: الاثنين والخميس - الأيام القمرية - الأيام الخاصة
+            // Fasting worship items filtered to their respective week/days
             CategoryWorshipList(
-              filter: (w) => w.category == 'fasting',
+              filter: (w) {
+                if (w.category != 'fasting') return false;
+                return shouldShowFastingWorship(w.name, selectedDate);
+              },
             ),
 
             const SizedBox(height: 24),
@@ -117,6 +120,24 @@ class FastingCategoryScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  static bool shouldShowFastingWorship(String name, DateTime date) {
+    final hijri = HijriCalendar.fromDate(date);
+    if (name.contains('القمرية')) {
+      return hijri.hMonth != 9 && hijri.hDay >= 11 && hijri.hDay <= 16;
+    }
+    if (name.contains('الخاصة')) {
+      if (NotificationService.getSpecialFastingOccasion(date) != null) {
+        return true;
+      }
+      // Show during the week of Ashura (Muharram 7-12), Dhul-Hijjah (1-10), Shawwal (1-10)
+      if (hijri.hMonth == 1 && hijri.hDay >= 7 && hijri.hDay <= 12) return true;
+      if (hijri.hMonth == 12 && hijri.hDay >= 1 && hijri.hDay <= 10) return true;
+      if (hijri.hMonth == 10 && hijri.hDay >= 1 && hijri.hDay <= 10) return true;
+      return false;
+    }
+    return true;
   }
 
   List<String> _getFastingBadges(DateTime date) {

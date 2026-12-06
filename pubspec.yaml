@@ -42,9 +42,10 @@ dependencies:
   geolocator: ^14.0.1
   flutter_compass: ^0.8.1
   vibration: ^3.2.1
-  syncfusion_flutter_pdfviewer: ^35.2.15
   file_picker: ^13.4.1
   path_provider: ^2.1.6
+  geocoding: ^5.0.1
+  pdfrx: ^3.0.0
 
 dev_dependencies:
   flutter_test:

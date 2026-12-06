@@ -30,7 +30,14 @@ class HomeScreen extends ConsumerWidget {
       records,
       (w) => const ['quran', 'azkar', 'dua', 'dhikr'].contains(w.category),
     );
-    final fastingCount = _countDone(worships, records, (w) => w.category == 'fasting');
+    final selectedDate = ref.watch(selectedDateProvider);
+    final fastingCount = _countDone(
+      worships,
+      records,
+      (w) =>
+          w.category == 'fasting' &&
+          FastingCategoryScreen.shouldShowFastingWorship(w.name, selectedDate),
+    );
     final otherCount = _countDone(
       worships,
       records,

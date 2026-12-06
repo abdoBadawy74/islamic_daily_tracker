@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 class PdfBookInfo {
   final String key;
@@ -117,10 +117,17 @@ class _PdfBookViewerScreenState extends State<PdfBookViewerScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _pdfController.dispose();
-    super.dispose();
+  PdfViewerParams _buildParams() {
+    return PdfViewerParams(
+      onViewerReady: (document, controller) {
+        if (!mounted) return;
+        setState(() => _totalPages = document.pages.length);
+      },
+      onPageChanged: (pageNumber) {
+        if (!mounted || pageNumber == null) return;
+        setState(() => _currentPage = pageNumber);
+      },
+    );
   }
 
   @override
@@ -152,27 +159,16 @@ class _PdfBookViewerScreenState extends State<PdfBookViewerScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _localFile != null
-              ? SfPdfViewer.file(
-                  _localFile!,
+              ? PdfViewer.file(
+                  _localFile!.path,
                   controller: _pdfController,
-                  onDocumentLoaded: (details) {
-                    setState(() => _totalPages = details.document.pages.count);
-                  },
-                  onPageChanged: (details) {
-                    setState(() => _currentPage = details.newPageNumber);
-                  },
+                  params: _buildParams(),
                 )
               : _hasAsset
-                  ? SfPdfViewer.asset(
+                  ? PdfViewer.asset(
                       widget.book.assetPath,
                       controller: _pdfController,
-                      onDocumentLoaded: (details) {
-                        setState(
-                            () => _totalPages = details.document.pages.count);
-                      },
-                      onPageChanged: (details) {
-                        setState(() => _currentPage = details.newPageNumber);
-                      },
+                      params: _buildParams(),
                     )
                   : Center(
                       child: Padding(

@@ -1,4 +1,6 @@
 import 'package:adhan/adhan.dart';
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
 class CityLocation {
@@ -85,14 +87,45 @@ class PrayerTimeService {
 
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.low,
-          timeLimit: Duration(seconds: 8),
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 10),
         ),
       );
+
+      String placeName = 'الموقع الحالي';
+      try {
+        final geocoding = Geocoding(locale: const Locale('ar'));
+        final placemarks = await geocoding
+            .placemarkFromCoordinates(pos.latitude, pos.longitude)
+            .timeout(const Duration(seconds: 5));
+
+        if (placemarks.isNotEmpty) {
+          final p = placemarks.first;
+          final parts = <String>[];
+          for (final candidate in [
+            p.street,
+            p.subLocality,
+            p.locality,
+            p.administrativeArea,
+          ]) {
+            final clean = candidate?.trim() ?? '';
+            if (clean.isNotEmpty &&
+                !clean.contains('+') &&
+                !parts.contains(clean)) {
+              parts.add(clean);
+            }
+            if (parts.length >= 3) break;
+          }
+          if (parts.isNotEmpty) {
+            placeName = parts.join('، ');
+          }
+        }
+      } catch (_) {}
+
       return (
         lat: pos.latitude,
         lng: pos.longitude,
-        name: 'الموقع الحالي (GPS)',
+        name: placeName,
       );
     } catch (_) {
       return null;
