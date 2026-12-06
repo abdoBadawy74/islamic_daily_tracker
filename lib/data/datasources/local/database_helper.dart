@@ -142,6 +142,9 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       await _reseedWorships(db);
     }
+    if (oldVersion < 7) {
+      await _reseedWorships(db);
+    }
   }
 
   Future<void> _onOpen(Database db) async {
@@ -163,13 +166,13 @@ class DatabaseHelper {
       await _reseedAzkar(db);
     }
 
-    // Check if worships need re-seeding (missing new category items like الشكر or الاثنين والخميس or الوتر)
+    // Check if worships need re-seeding (missing new category items like الشكر or صيام الاثنين or صيام الخميس or الوتر)
     final needsWorshipReseed = Sqflite.firstIntValue(
       await db.rawQuery(
-        "SELECT COUNT(*) FROM worships WHERE name IN ('الشكر', 'الاثنين والخميس', 'الوتر')",
+        "SELECT COUNT(*) FROM worships WHERE name IN ('الشكر', 'صيام الاثنين', 'صيام الخميس', 'الوتر')",
       ),
     ) ?? 0;
-    if (needsWorshipReseed < 3) {
+    if (needsWorshipReseed < 4) {
       await _reseedWorships(db);
     }
   }

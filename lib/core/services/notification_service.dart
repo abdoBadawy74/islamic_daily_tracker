@@ -119,6 +119,46 @@ class NotificationService {
     return AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
+  Future<void> _ensurePrayerChannel(AppSettings settings) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return;
+
+    if (!settings.adhanEnabled) {
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _prayerSilentChannelId,
+          _prayerSilentChannelName,
+          description: _prayerChannelDesc,
+          importance: Importance.max,
+          playSound: false,
+          enableVibration: true,
+        ),
+      );
+      return;
+    }
+
+    final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
+        ? settings.selectedAdhanKey
+        : 'adhan_qatami';
+    final channelId = 'prayer_${rawKey}_v4';
+    final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
+
+    await androidImpl.createNotificationChannel(
+      AndroidNotificationChannel(
+        channelId,
+        channelName,
+        description: _prayerChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(rawKey),
+        enableVibration: true,
+        audioAttributesUsage: AudioAttributesUsage.notification,
+      ),
+    );
+  }
+
   NotificationDetails _prayerNotificationDetails(AppSettings settings) {
     final withSound = settings.adhanEnabled;
     if (!withSound) {
@@ -139,7 +179,7 @@ class NotificationService {
     final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
         ? settings.selectedAdhanKey
         : 'adhan_qatami';
-    final channelId = 'prayer_${rawKey}_v3';
+    final channelId = 'prayer_${rawKey}_v4';
     final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
 
     return NotificationDetails(
@@ -152,7 +192,7 @@ class NotificationService {
         playSound: true,
         sound: RawResourceAndroidNotificationSound(rawKey),
         enableVibration: true,
-        audioAttributesUsage: AudioAttributesUsage.alarm,
+        audioAttributesUsage: AudioAttributesUsage.notification,
       ),
       iOS: const DarwinNotificationDetails(presentSound: true),
     );
@@ -175,6 +215,7 @@ class NotificationService {
 
   Future<void> syncAllNotifications(AppSettings settings) async {
     await init();
+    await _ensurePrayerChannel(settings);
     _activeCustomAdhanPath =
         (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
             ? settings.customAdhanPath
@@ -187,25 +228,24 @@ class NotificationService {
   Future<void> sendTestNotification(AppSettings settings) async {
     await init();
     await requestPermissions();
+    await _ensurePrayerChannel(settings);
     _activeCustomAdhanPath =
         (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
             ? settings.customAdhanPath
             : '';
 
-    await _plugin.show(
+    final scheduleMode = await _getScheduleMode();
+    final scheduled = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 3));
+
+    await _plugin.zonedSchedule(
       id: 999,
-      title: 'اختبار تنبيه الصلاة والأذان',
-      body: 'التنبيهات تعمل بنجاح على هاتفك • تقبل الله طاعتك',
+      title: 'حان الآن وقت صلاة الظهر (تجربة)',
+      body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
+      scheduledDate: scheduled,
       notificationDetails: _prayerNotificationDetails(settings),
+      androidScheduleMode: scheduleMode,
       payload: 'prayer_adhan',
     );
-
-    if (settings.adhanEnabled &&
-        settings.selectedAdhanKey == 'custom' &&
-        settings.customAdhanPath.isNotEmpty &&
-        File(settings.customAdhanPath).existsSync()) {
-      await playCustomAdhanFile(settings.customAdhanPath);
-    }
   }
 
   Future<void> playBuiltInAdhan(String key) async {

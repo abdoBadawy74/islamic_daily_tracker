@@ -107,8 +107,9 @@ class FastingCategoryScreen extends ConsumerWidget {
 
             const SizedBox(height: 8),
 
-            // Fasting worship items filtered to their respective week/days
+            // Fasting worship items filtered to their respective calendar day/week
             CategoryWorshipList(
+              emptyTitle: 'لا يوجد صيام مسنون محدد لهذا اليوم',
               filter: (w) {
                 if (w.category != 'fasting') return false;
                 return shouldShowFastingWorship(w.name, selectedDate);
@@ -124,6 +125,12 @@ class FastingCategoryScreen extends ConsumerWidget {
 
   static bool shouldShowFastingWorship(String name, DateTime date) {
     final hijri = HijriCalendar.fromDate(date);
+    if (name.contains('الاثنين')) {
+      return date.weekday == DateTime.monday;
+    }
+    if (name.contains('الخميس')) {
+      return date.weekday == DateTime.thursday;
+    }
     if (name.contains('القمرية')) {
       return hijri.hMonth != 9 && hijri.hDay >= 11 && hijri.hDay <= 16;
     }

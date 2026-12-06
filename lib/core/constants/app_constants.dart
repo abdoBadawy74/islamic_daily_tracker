@@ -38,7 +38,8 @@ class AppConstants {
     {'name': 'الدعاء', 'type': 'boolean', 'category': 'dua', 'icon': 'hands'},
 
     // 3. الصيام
-    {'name': 'الاثنين والخميس', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+    {'name': 'صيام الاثنين', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+    {'name': 'صيام الخميس', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
     {'name': 'الأيام القمرية', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
     {'name': 'الأيام الخاصة (عاشوراء وغيرها)', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
 
@@ -82,5 +83,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 6;
+  static const int dbVersion = 7;
 }

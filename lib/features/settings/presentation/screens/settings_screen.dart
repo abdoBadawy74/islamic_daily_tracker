@@ -473,7 +473,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('تم إرسال تنبيه تجريبي الآن'),
+                                  content: Text(
+                                      'سيصلك إشعار الصلاة التجريبي خلال 3 ثوانٍ'),
                                 ),
                               );
                             },
