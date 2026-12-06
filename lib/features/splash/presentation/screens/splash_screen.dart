@@ -59,6 +59,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         }
       }
 
+      await NotificationService().requestPermissions();
       await NotificationService().syncAllNotifications(settings);
     } catch (_) {
       // Non-fatal: continue to main shell even if background sync fails

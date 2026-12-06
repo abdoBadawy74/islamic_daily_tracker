@@ -295,6 +295,25 @@ class HomeActions {
     await NotificationService().syncAllNotifications(updated);
     _ref.invalidate(appSettingsProvider);
   }
+
+  Future<void> updateAdhanSettings({
+    bool? adhanEnabled,
+    String? selectedAdhanKey,
+    String? customAdhanPath,
+    String? customAdhanName,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final current = await repo.getSettings();
+    final updated = current.copyWith(
+      adhanEnabled: adhanEnabled,
+      selectedAdhanKey: selectedAdhanKey,
+      customAdhanPath: customAdhanPath,
+      customAdhanName: customAdhanName,
+    );
+    await repo.saveAllSettings(updated);
+    await NotificationService().syncAllNotifications(updated);
+    _ref.invalidate(appSettingsProvider);
+  }
 }
 
 final homeActionsProvider = Provider<HomeActions>((ref) {

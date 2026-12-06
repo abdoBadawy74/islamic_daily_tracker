@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hijri/hijri_calendar.dart';
@@ -15,13 +18,22 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  final AudioPlayer _adhanPlayer = AudioPlayer();
   bool _initialized = false;
+  String _activeCustomAdhanPath = '';
 
-  static const String _prayerChannelId = 'prayer_reminders';
-  static const String _prayerChannelName = 'تنبيهات الصلوات';
-  static const String _prayerChannelDesc = 'تنبيهات أوقات الصلوات الخمس اليومية';
+  static const Map<String, String> builtInAdhans = {
+    'adhan_qatami': 'أذان الشيخ ناصر القطامي',
+    'adhan_afasy': 'أذان الشيخ مشاري العفاسي',
+    'adhan_hamathani': 'أذان الشيخ ماجد الهمثاني',
+  };
 
-  static const String _fastingChannelId = 'fasting_reminders';
+  static const String _prayerChannelDesc = 'تنبيهات أوقات الصلوات الخمس والأذان';
+
+  static const String _prayerSilentChannelId = 'prayer_silent_reminders_v3';
+  static const String _prayerSilentChannelName = 'تنبيهات الصلوات (بدون صوت)';
+
+  static const String _fastingChannelId = 'fasting_reminders_v2';
   static const String _fastingChannelName = 'تنبيهات الصيام';
   static const String _fastingChannelDesc =
       'تذكير بصيام الاثنين والخميس والأيام القمرية والأيام الخاصة';
@@ -45,18 +57,30 @@ class NotificationService {
       macOS: darwinSettings,
     );
 
-    await _plugin.initialize(settings: initSettings);
+    await _plugin.initialize(
+      settings: initSettings,
+      onDidReceiveNotificationResponse: (details) async {
+        if (details.payload == 'prayer_adhan' &&
+            _activeCustomAdhanPath.isNotEmpty) {
+          await playCustomAdhanFile(_activeCustomAdhanPath);
+        }
+      },
+    );
     _initialized = true;
   }
 
   void _configureLocalTimeZone() {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final nowOffset = DateTime.now().timeZoneOffset;
     for (final location in tz.timeZoneDatabase.locations.values) {
-      if (location.currentTimeZone.offset == nowOffset) {
+      if (location.timeZone(nowMs).offset == nowOffset) {
         tz.setLocalLocation(location);
         return;
       }
     }
+    try {
+      tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
+    } catch (_) {}
   }
 
   Future<bool> requestPermissions() async {
@@ -67,6 +91,7 @@ class NotificationService {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       final notifGranted = await androidImpl?.requestNotificationsPermission();
+      await androidImpl?.requestExactAlarmsPermission();
       granted = notifGranted ?? true;
     } else if (defaultTargetPlatform == TargetPlatform.iOS) {
       final iosImpl = _plugin.resolvePlatformSpecificImplementation<
@@ -82,16 +107,54 @@ class NotificationService {
     return granted;
   }
 
-  NotificationDetails _prayerNotificationDetails() {
-    return const NotificationDetails(
+  Future<AndroidScheduleMode> _getScheduleMode() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final canExact = await androidImpl?.canScheduleExactNotifications() ?? false;
+      if (canExact) {
+        return AndroidScheduleMode.exactAllowWhileIdle;
+      }
+    }
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+
+  NotificationDetails _prayerNotificationDetails(AppSettings settings) {
+    final withSound = settings.adhanEnabled;
+    if (!withSound) {
+      return const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _prayerSilentChannelId,
+          _prayerSilentChannelName,
+          channelDescription: _prayerChannelDesc,
+          importance: Importance.max,
+          priority: Priority.max,
+          playSound: false,
+          enableVibration: true,
+        ),
+        iOS: DarwinNotificationDetails(presentSound: false),
+      );
+    }
+
+    final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
+        ? settings.selectedAdhanKey
+        : 'adhan_qatami';
+    final channelId = 'prayer_${rawKey}_v3';
+    final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
+
+    return NotificationDetails(
       android: AndroidNotificationDetails(
-        _prayerChannelId,
-        _prayerChannelName,
+        channelId,
+        channelName,
         channelDescription: _prayerChannelDesc,
-        importance: Importance.high,
-        priority: Priority.high,
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(rawKey),
+        enableVibration: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
-      iOS: DarwinNotificationDetails(),
+      iOS: const DarwinNotificationDetails(presentSound: true),
     );
   }
 
@@ -103,6 +166,8 @@ class NotificationService {
         channelDescription: _fastingChannelDesc,
         importance: Importance.high,
         priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
       ),
       iOS: DarwinNotificationDetails(),
     );
@@ -110,11 +175,58 @@ class NotificationService {
 
   Future<void> syncAllNotifications(AppSettings settings) async {
     await init();
-    await _syncPrayerNotifications(settings);
-    await _syncFastingNotifications(settings);
+    _activeCustomAdhanPath =
+        (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
+            ? settings.customAdhanPath
+            : '';
+    final scheduleMode = await _getScheduleMode();
+    await _syncPrayerNotifications(settings, scheduleMode);
+    await _syncFastingNotifications(settings, scheduleMode);
   }
 
-  Future<void> _syncPrayerNotifications(AppSettings settings) async {
+  Future<void> sendTestNotification(AppSettings settings) async {
+    await init();
+    await requestPermissions();
+    _activeCustomAdhanPath =
+        (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
+            ? settings.customAdhanPath
+            : '';
+
+    await _plugin.show(
+      id: 999,
+      title: 'اختبار تنبيه الصلاة والأذان',
+      body: 'التنبيهات تعمل بنجاح على هاتفك • تقبل الله طاعتك',
+      notificationDetails: _prayerNotificationDetails(settings),
+      payload: 'prayer_adhan',
+    );
+
+    if (settings.adhanEnabled &&
+        settings.selectedAdhanKey == 'custom' &&
+        settings.customAdhanPath.isNotEmpty &&
+        File(settings.customAdhanPath).existsSync()) {
+      await playCustomAdhanFile(settings.customAdhanPath);
+    }
+  }
+
+  Future<void> playBuiltInAdhan(String key) async {
+    await _adhanPlayer.stop();
+    await _adhanPlayer.play(AssetSource('audio/$key.mp3'));
+  }
+
+  Future<void> playCustomAdhanFile(String filePath) async {
+    if (filePath.isEmpty || !File(filePath).existsSync()) return;
+    await _adhanPlayer.stop();
+    await _adhanPlayer.play(DeviceFileSource(filePath));
+  }
+
+  Future<void> stopAdhanPreview() async {
+    await _adhanPlayer.stop();
+  }
+
+  Future<void> _syncPrayerNotifications(
+    AppSettings settings,
+    AndroidScheduleMode scheduleMode,
+  ) async {
     final calculatedTimes = PrayerTimeService.getPrayerTimes(
       settings.latitude,
       settings.longitude,
@@ -133,17 +245,21 @@ class NotificationService {
 
       await _plugin.zonedSchedule(
         id: id,
-        title: 'حان وقت صلاة $prayer',
+        title: 'حان الآن وقت صلاة $prayer',
         body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
         scheduledDate: scheduled,
-        notificationDetails: _prayerNotificationDetails(),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: _prayerNotificationDetails(settings),
+        androidScheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'prayer_adhan',
       );
     }
   }
 
-  Future<void> _syncFastingNotifications(AppSettings settings) async {
+  Future<void> _syncFastingNotifications(
+    AppSettings settings,
+    AndroidScheduleMode scheduleMode,
+  ) async {
     final time = _parseTime(settings.fastingNotifTime);
     final hour = time.$1;
     final minute = time.$2;
@@ -158,7 +274,7 @@ class NotificationService {
         body: 'تُعرض الأعمال يومي الاثنين والخميس، جدّد نيتك وتهيّأ للسحور',
         scheduledDate: _nextInstanceOfWeekday(DateTime.sunday, hour, minute),
         notificationDetails: _fastingNotificationDetails(),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
       await _plugin.zonedSchedule(
@@ -167,7 +283,7 @@ class NotificationService {
         body: 'تُعرض الأعمال يومي الاثنين والخميس، جدّد نيتك وتهيّأ للسحور',
         scheduledDate: _nextInstanceOfWeekday(DateTime.wednesday, hour, minute),
         notificationDetails: _fastingNotificationDetails(),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
     }
@@ -180,7 +296,8 @@ class NotificationService {
       final now = tz.TZDateTime.now(tz.local);
       int slot = 210;
       for (int offset = 0; offset < 45 && slot < 220; offset++) {
-        final remindDay = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+        final remindDay =
+            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -202,7 +319,7 @@ class NotificationService {
             body: 'غداً ${hijri.hDay} $monthName من الأيام البيض المباركة',
             scheduledDate: remindDateTime,
             notificationDetails: _fastingNotificationDetails(),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            androidScheduleMode: scheduleMode,
           );
         }
       }
@@ -216,7 +333,8 @@ class NotificationService {
       final now = tz.TZDateTime.now(tz.local);
       int slot = 220;
       for (int offset = 0; offset < 90 && slot < 240; offset++) {
-        final remindDay = DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+        final remindDay =
+            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -236,7 +354,7 @@ class NotificationService {
             body: 'اغتنم فضل صيام $occasion وجدّد نيتك لله تعالى',
             scheduledDate: remindDateTime,
             notificationDetails: _fastingNotificationDetails(),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            androidScheduleMode: scheduleMode,
           );
         }
       }

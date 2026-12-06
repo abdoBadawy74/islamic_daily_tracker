@@ -1,8 +1,13 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
+import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -316,6 +321,123 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             .read(homeActionsProvider)
                             .updateFastingNotifications(specialDays: val),
                       ),
+                      const Divider(height: 18),
+                      const Text(
+                        'صوت الأذان',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: settings.adhanEnabled,
+                        activeThumbColor: AppColors.primary,
+                        title: const Text('تشغيل صوت الأذان مع تنبيه الصلاة'),
+                        onChanged: (val) => ref
+                            .read(homeActionsProvider)
+                            .updateAdhanSettings(adhanEnabled: val),
+                      ),
+                      if (settings.adhanEnabled) ...[
+                        const SizedBox(height: 4),
+                        for (final entry
+                            in NotificationService.builtInAdhans.entries)
+                          RadioListTile<String>(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: entry.key,
+                            groupValue: settings.selectedAdhanKey,
+                            activeColor: AppColors.primary,
+                            title: Text(
+                              entry.value,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            secondary: IconButton(
+                              icon: const Icon(Icons.play_circle_outline,
+                                  color: AppColors.primary),
+                              tooltip: 'استماع',
+                              onPressed: () => NotificationService()
+                                  .playBuiltInAdhan(entry.key),
+                            ),
+                            onChanged: (val) {
+                              if (val != null) {
+                                ref
+                                    .read(homeActionsProvider)
+                                    .updateAdhanSettings(selectedAdhanKey: val);
+                              }
+                            },
+                          ),
+                        if (settings.customAdhanName.isNotEmpty)
+                          RadioListTile<String>(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: 'custom',
+                            groupValue: settings.selectedAdhanKey,
+                            activeColor: AppColors.emerald,
+                            title: Text(
+                              'أذان خاص: ${settings.customAdhanName}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.emerald,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            secondary: IconButton(
+                              icon: const Icon(Icons.play_circle_outline,
+                                  color: AppColors.emerald),
+                              tooltip: 'استماع',
+                              onPressed: () => NotificationService()
+                                  .playCustomAdhanFile(settings.customAdhanPath),
+                            ),
+                            onChanged: (val) {
+                              if (val != null) {
+                                ref
+                                    .read(homeActionsProvider)
+                                    .updateAdhanSettings(selectedAdhanKey: val);
+                              }
+                            },
+                          ),
+                      ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _pickCustomAdhan(context),
+                              icon: const Icon(Icons.library_music_outlined,
+                                  size: 18),
+                              label: const Text('إضافة أذان من الهاتف'),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            onPressed: () =>
+                                NotificationService().stopAdhanPreview(),
+                            icon: const Icon(Icons.stop_circle_outlined,
+                                color: AppColors.error),
+                            tooltip: 'إيقاف الصوت',
+                          ),
+                          const SizedBox(width: 4),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              await NotificationService()
+                                  .sendTestNotification(settings);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('تم إرسال تنبيه تجريبي الآن'),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.notifications_active_rounded,
+                                size: 18),
+                            label: const Text('اختبار'),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -420,6 +542,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _pickCustomAdhan(BuildContext context) async {
+    final files = await FilePicker.pickFiles(type: FileType.audio);
+    if (files.isEmpty || files.first.path == null) return;
+
+    final picked = File(files.first.path!);
+    final fileName = files.first.name;
+    final docDir = await getApplicationDocumentsDirectory();
+    final adhanDir = Directory('${docDir.path}/adhan');
+    if (!await adhanDir.exists()) {
+      await adhanDir.create(recursive: true);
+    }
+    final targetPath = '${adhanDir.path}/$fileName';
+    await picked.copy(targetPath);
+
+    await ref.read(homeActionsProvider).updateAdhanSettings(
+          adhanEnabled: true,
+          selectedAdhanKey: 'custom',
+          customAdhanPath: targetPath,
+          customAdhanName: fileName,
+        );
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم تعيين الأذان: $fileName')),
+    );
   }
 
   void _showCityPicker(BuildContext context) {

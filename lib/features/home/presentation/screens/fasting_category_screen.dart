@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
-import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
@@ -106,17 +105,7 @@ class FastingCategoryScreen extends ConsumerWidget {
               ),
             ),
 
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 6),
-              child: Text(
-                'متابعة الصيام',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
 
             // Fasting worship items: الاثنين والخميس - الأيام القمرية - الأيام الخاصة
             CategoryWorshipList(

@@ -7,6 +7,7 @@ import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/electronic_tasbih_screen.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/screens/pdf_book_viewer_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/providers/azkar_providers.dart';
 
 class AzkarScreen extends ConsumerWidget {
@@ -18,7 +19,7 @@ class AzkarScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الأذكار والتسبيح'),
+        title: const Text('الأذكار'),
         actions: [
           IconButton(
             icon: const Icon(Icons.fingerprint_rounded),
@@ -170,6 +171,88 @@ class AzkarScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // PDF Books Section (أوراد أهل السنة والجماعة - مختصر النصيحة - حصن المسلم)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'الكتب والأوراد (PDF)',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                    ),
+                    const Text(
+                      '3 كتب',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              ...PdfBookInfo.defaultBooks.map(
+                (book) => AppCard(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PdfBookViewerScreen(book: book),
+                      ),
+                    );
+                  },
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.gold.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.picture_as_pdf_rounded,
+                          color: AppColors.goldDark,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              book.title,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              book.subtitle,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 15,
+                        color: AppColors.textLight,
+                      ),
+                    ],
                   ),
                 ),
               ),

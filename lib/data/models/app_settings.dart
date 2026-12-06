@@ -17,6 +17,12 @@ class AppSettings {
   final bool fastingSpecialDaysNotifEnabled;
   final String fastingNotifTime; // HH:mm format (evening before)
 
+  // Adhan Audio Settings
+  final bool adhanEnabled;
+  final String selectedAdhanKey; // 'adhan_qatami' | 'adhan_afasy' | 'adhan_hamathani' | 'custom'
+  final String customAdhanPath;
+  final String customAdhanName;
+
   static const Map<String, bool> defaultPrayerNotifEnabled = {
     'الفجر': true,
     'الظهر': true,
@@ -39,6 +45,10 @@ class AppSettings {
     this.fastingWhiteDaysNotifEnabled = true,
     this.fastingSpecialDaysNotifEnabled = true,
     this.fastingNotifTime = '20:00',
+    this.adhanEnabled = true,
+    this.selectedAdhanKey = 'adhan_qatami',
+    this.customAdhanPath = '',
+    this.customAdhanName = '',
   });
 
   AppSettings copyWith({
@@ -55,6 +65,10 @@ class AppSettings {
     bool? fastingWhiteDaysNotifEnabled,
     bool? fastingSpecialDaysNotifEnabled,
     String? fastingNotifTime,
+    bool? adhanEnabled,
+    String? selectedAdhanKey,
+    String? customAdhanPath,
+    String? customAdhanName,
   }) {
     return AppSettings(
       userName: userName ?? this.userName,
@@ -73,6 +87,10 @@ class AppSettings {
       fastingSpecialDaysNotifEnabled:
           fastingSpecialDaysNotifEnabled ?? this.fastingSpecialDaysNotifEnabled,
       fastingNotifTime: fastingNotifTime ?? this.fastingNotifTime,
+      adhanEnabled: adhanEnabled ?? this.adhanEnabled,
+      selectedAdhanKey: selectedAdhanKey ?? this.selectedAdhanKey,
+      customAdhanPath: customAdhanPath ?? this.customAdhanPath,
+      customAdhanName: customAdhanName ?? this.customAdhanName,
     );
   }
 
@@ -90,6 +108,10 @@ class AppSettings {
       'fasting_white_days_notif': fastingWhiteDaysNotifEnabled ? '1' : '0',
       'fasting_special_days_notif': fastingSpecialDaysNotifEnabled ? '1' : '0',
       'fasting_notif_time': fastingNotifTime,
+      'adhan_enabled': adhanEnabled ? '1' : '0',
+      'selected_adhan_key': selectedAdhanKey,
+      'custom_adhan_path': customAdhanPath,
+      'custom_adhan_name': customAdhanName,
     };
 
     for (final name in defaultPrayerNotifEnabled.keys) {
@@ -120,6 +142,10 @@ class AppSettings {
       fastingWhiteDaysNotifEnabled: map['fasting_white_days_notif'] != '0',
       fastingSpecialDaysNotifEnabled: map['fasting_special_days_notif'] != '0',
       fastingNotifTime: map['fasting_notif_time'] ?? '20:00',
+      adhanEnabled: map['adhan_enabled'] != '0',
+      selectedAdhanKey: map['selected_adhan_key'] ?? 'adhan_qatami',
+      customAdhanPath: map['custom_adhan_path'] ?? '',
+      customAdhanName: map['custom_adhan_name'] ?? '',
     );
   }
 }

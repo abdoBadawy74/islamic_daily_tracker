@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
+import 'package:vibration/vibration.dart';
 
 class ElectronicTasbihScreen extends StatefulWidget {
   const ElectronicTasbihScreen({super.key});
@@ -34,28 +35,34 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
     _activeDhikr = _dhikrList[0];
   }
 
+  Future<void> _triggerVibration({int durationMs = 45}) async {
+    if (!_hapticEnabled) return;
+    try {
+      final hasVibrator = await Vibration.hasVibrator();
+      if (hasVibrator == true) {
+        await Vibration.vibrate(duration: durationMs);
+        return;
+      }
+    } catch (_) {}
+    HapticFeedback.mediumImpact();
+  }
+
   void _increment() {
-    if (_hapticEnabled) {
-      HapticFeedback.lightImpact();
-    }
+    _triggerVibration(durationMs: 40);
     setState(() {
       _counter++;
       _totalSessionCount++;
     });
 
     if (_target > 0 && _counter == _target) {
-      if (_hapticEnabled) {
-        HapticFeedback.vibrate();
-      }
+      _triggerVibration(durationMs: 220);
       _showCompletionNotice();
     }
   }
 
   void _decrement() {
     if (_counter > 0) {
-      if (_hapticEnabled) {
-        HapticFeedback.selectionClick();
-      }
+      _triggerVibration(durationMs: 25);
       setState(() {
         _counter--;
         if (_totalSessionCount > 0) _totalSessionCount--;

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
 import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
@@ -30,18 +29,6 @@ class OtherWorshipsCategoryScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 6, 20, 6),
-              child: Text(
-                'الأعمال الصالحة والمحاسبة',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-
             // الصدقة - عمل خفي - جلسة الشروق - تنظيم الوقت - التوبة - المحاسبة اليومية - الشكر
             CategoryWorshipList(
               filter: (w) => !const [

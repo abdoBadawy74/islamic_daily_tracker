@@ -37,18 +37,6 @@ class QuranDhikrCategoryScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 6, 20, 6),
-              child: Text(
-                'الأوراد والأذكار اليومية',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-
             // ورد القرآن - أذكار الصباح - أذكار المساء - أذكار النوم - الدعاء
             CategoryWorshipList(
               filter: (w) =>
@@ -60,17 +48,7 @@ class QuranDhikrCategoryScreen extends ConsumerWidget {
               openTooltipBuilder: (w) => 'فتح ${w.name}',
             ),
 
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 6),
-              child: Text(
-                'الذكر المطلق',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
+            const SizedBox(height: 12),
 
             // عداد الذكر المطلق (Electronic Tasbih)
             Container(

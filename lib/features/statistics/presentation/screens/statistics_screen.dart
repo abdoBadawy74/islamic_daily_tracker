@@ -26,7 +26,7 @@ class StatisticsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('رحلتي الإيمانية والإحصائيات'),
+        title: const Text('الإحصائيات'),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today_outlined),
