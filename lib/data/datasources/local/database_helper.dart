@@ -120,6 +120,16 @@ class DatabaseHelper {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE notes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
     // Seed default data
     await _seedWorships(db);
     await _seedAzkar(db);
@@ -144,6 +154,20 @@ class DatabaseHelper {
     }
     if (oldVersion < 7) {
       await _reseedWorships(db);
+    }
+    if (oldVersion < 8) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS notes (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      ''');
+      await db.rawUpdate(
+        "UPDATE worships SET type = 'boolean', target = NULL WHERE name = 'التوبة'",
+      );
     }
   }
 
@@ -175,6 +199,19 @@ class DatabaseHelper {
     if (needsWorshipReseed < 4) {
       await _reseedWorships(db);
     }
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS notes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.rawUpdate(
+      "UPDATE worships SET type = 'boolean', target = NULL WHERE name = 'التوبة' AND type != 'boolean'",
+    );
   }
 
   Future<void> _reseedWorships(Database db) async {

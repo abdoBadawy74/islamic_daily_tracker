@@ -433,13 +433,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  secondary: IconButton(
-                                    icon: const Icon(Icons.play_circle_outline,
-                                        color: AppColors.emerald),
-                                    tooltip: 'استماع',
-                                    onPressed: () => NotificationService()
-                                        .playCustomAdhanFile(
-                                            settings.customAdhanPath),
+                                  secondary: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.play_circle_outline,
+                                          color: AppColors.emerald,
+                                        ),
+                                        tooltip: 'استماع',
+                                        onPressed: () => NotificationService()
+                                            .playCustomAdhanFile(
+                                                settings.customAdhanPath),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          color: AppColors.error,
+                                        ),
+                                        tooltip: 'حذف الأذان المضاف',
+                                        onPressed: () =>
+                                            _deleteCustomAdhan(settings),
+                                      ),
+                                    ],
                                   ),
                                 ),
                             ],
@@ -473,8 +489,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text(
-                                      'سيصلك إشعار الصلاة التجريبي خلال 3 ثوانٍ'),
+                                  content: Text('تم إرسال إشعار الصلاة التجريبي'),
                                 ),
                               );
                             },
@@ -623,6 +638,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('تم تعيين الأذان: $fileName')),
+    );
+  }
+
+  Future<void> _deleteCustomAdhan(AppSettings settings) async {
+    await NotificationService().stopAdhanPreview();
+    if (settings.customAdhanPath.isNotEmpty) {
+      final file = File(settings.customAdhanPath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+    if (mounted) {
+      setState(() => _selectedAdhanKey = 'adhan_qatami');
+    }
+    await ref.read(homeActionsProvider).updateAdhanSettings(
+          selectedAdhanKey: 'adhan_qatami',
+          customAdhanPath: '',
+          customAdhanName: '',
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم حذف الأذان المضاف من الجهاز')),
     );
   }
 

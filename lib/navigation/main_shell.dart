@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/home_screen.dart';
+import 'package:islamic_daily_tracker/features/notes/presentation/screens/notes_screen.dart';
 import 'package:islamic_daily_tracker/features/qibla/presentation/screens/qibla_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
@@ -16,6 +17,7 @@ class MainShell extends ConsumerWidget {
     HomeScreen(),
     QuranScreen(),
     AzkarScreen(),
+    NotesScreen(),
     QiblaScreen(),
     StatisticsScreen(),
   ];
@@ -43,6 +45,8 @@ class MainShell extends ConsumerWidget {
         child: BottomNavigationBar(
           currentIndex: currentIndex,
           onTap: (index) => ref.read(bottomNavIndexProvider.notifier).state = index,
+          selectedFontSize: 11,
+          unselectedFontSize: 10,
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.home_outlined),
@@ -58,6 +62,11 @@ class MainShell extends ConsumerWidget {
               icon: Icon(Icons.auto_stories_outlined),
               activeIcon: Icon(Icons.auto_stories_rounded),
               label: 'الأذكار',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.note_alt_outlined),
+              activeIcon: Icon(Icons.note_alt_rounded),
+              label: 'النوتة',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.explore_outlined),

@@ -142,7 +142,7 @@ class NotificationService {
     final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
         ? settings.selectedAdhanKey
         : 'adhan_qatami';
-    final channelId = 'prayer_${rawKey}_v4';
+    final channelId = 'prayer_${rawKey}_v5';
     final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
 
     await androidImpl.createNotificationChannel(
@@ -179,7 +179,7 @@ class NotificationService {
     final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
         ? settings.selectedAdhanKey
         : 'adhan_qatami';
-    final channelId = 'prayer_${rawKey}_v4';
+    final channelId = 'prayer_${rawKey}_v5';
     final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
 
     return NotificationDetails(
@@ -234,18 +234,55 @@ class NotificationService {
             ? settings.customAdhanPath
             : '';
 
-    final scheduleMode = await _getScheduleMode();
-    final scheduled = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 3));
-
-    await _plugin.zonedSchedule(
+    await _plugin.show(
       id: 999,
       title: 'حان الآن وقت صلاة الظهر (تجربة)',
       body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
-      scheduledDate: scheduled,
       notificationDetails: _prayerNotificationDetails(settings),
-      androidScheduleMode: scheduleMode,
       payload: 'prayer_adhan',
     );
+
+    if (settings.adhanEnabled &&
+        settings.selectedAdhanKey == 'custom' &&
+        settings.customAdhanPath.isNotEmpty &&
+        File(settings.customAdhanPath).existsSync()) {
+      await playCustomAdhanFile(settings.customAdhanPath);
+    }
+  }
+
+  Future<void> _safeZonedSchedule({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode scheduleMode,
+    DateTimeComponents? matchDateTimeComponents,
+    String? payload,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: scheduleMode,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    } catch (_) {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
+      );
+    }
   }
 
   Future<void> playBuiltInAdhan(String key) async {
@@ -283,13 +320,13 @@ class NotificationService {
       final dt = calculatedTimes[prayer]!;
       final scheduled = _nextInstanceOfTime(dt.hour, dt.minute);
 
-      await _plugin.zonedSchedule(
+      await _safeZonedSchedule(
         id: id,
         title: 'حان الآن وقت صلاة $prayer',
         body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
         scheduledDate: scheduled,
         notificationDetails: _prayerNotificationDetails(settings),
-        androidScheduleMode: scheduleMode,
+        scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.time,
         payload: 'prayer_adhan',
       );
@@ -308,22 +345,22 @@ class NotificationService {
     await _plugin.cancel(id: 200);
     await _plugin.cancel(id: 201);
     if (settings.fastingMonThuNotifEnabled) {
-      await _plugin.zonedSchedule(
+      await _safeZonedSchedule(
         id: 200,
         title: 'تذكير بصيام الاثنين غداً',
         body: 'تُعرض الأعمال يومي الاثنين والخميس، جدّد نيتك وتهيّأ للسحور',
         scheduledDate: _nextInstanceOfWeekday(DateTime.sunday, hour, minute),
         notificationDetails: _fastingNotificationDetails(),
-        androidScheduleMode: scheduleMode,
+        scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
-      await _plugin.zonedSchedule(
+      await _safeZonedSchedule(
         id: 201,
         title: 'تذكير بصيام الخميس غداً',
         body: 'تُعرض الأعمال يومي الاثنين والخميس، جدّد نيتك وتهيّأ للسحور',
         scheduledDate: _nextInstanceOfWeekday(DateTime.wednesday, hour, minute),
         notificationDetails: _fastingNotificationDetails(),
-        androidScheduleMode: scheduleMode,
+        scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
     }

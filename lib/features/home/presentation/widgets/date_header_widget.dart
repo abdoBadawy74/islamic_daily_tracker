@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
+import 'package:islamic_daily_tracker/features/home/presentation/widgets/dual_calendar_dialog.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/features/settings/presentation/screens/settings_screen.dart';
 
@@ -96,58 +97,82 @@ class DateHeaderWidget extends ConsumerWidget {
                   tooltip: 'اليوم السابق',
                 ),
 
-                // Center Date Info
+                // Center Date Info (tap to open Dual Gregorian + Hijri Calendar)
                 Expanded(
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final picked = await showDialog<DateTime>(
+                        context: context,
+                        builder: (_) =>
+                            DualCalendarDialog(initialDate: selectedDate),
+                      );
+                      if (picked != null) {
+                        ref.read(selectedDateProvider.notifier).state = picked;
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
                         children: [
-                          Text(
-                            AppDateUtils.getDayName(selectedDate),
-                            style: const TextStyle(
-                              color: AppColors.gold,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          if (isToday) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppColors.gold,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text(
-                                'اليوم',
-                                style: TextStyle(
-                                  color: AppColors.primaryDark,
-                                  fontSize: 10,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                AppDateUtils.getDayName(selectedDate),
+                                style: const TextStyle(
+                                  color: AppColors.gold,
                                   fontWeight: FontWeight.bold,
+                                  fontSize: 16,
                                 ),
                               ),
+                              if (isToday) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.gold,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'اليوم',
+                                    style: TextStyle(
+                                      color: AppColors.primaryDark,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.calendar_month_rounded,
+                                size: 14,
+                                color: AppColors.goldLight.withValues(alpha: 0.9),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            AppDateUtils.formatHijriDate(selectedDate),
+                            style: const TextStyle(
+                              color: AppColors.textOnPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
                             ),
-                          ],
+                          ),
+                          Text(
+                            AppDateUtils.formatGregorianDate(selectedDate),
+                            style: TextStyle(
+                              color: AppColors.textOnPrimary
+                                  .withValues(alpha: 0.75),
+                              fontSize: 11,
+                            ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppDateUtils.formatHijriDate(selectedDate),
-                        style: const TextStyle(
-                          color: AppColors.textOnPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      Text(
-                        AppDateUtils.formatGregorianDate(selectedDate),
-                        style: TextStyle(
-                          color: AppColors.textOnPrimary.withValues(alpha: 0.75),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
 

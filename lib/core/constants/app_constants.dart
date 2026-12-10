@@ -48,7 +48,7 @@ class AppConstants {
     {'name': 'عمل خفي', 'type': 'boolean', 'category': 'general', 'icon': 'secret'},
     {'name': 'جلسة الشروق', 'type': 'boolean', 'category': 'general', 'icon': 'sunrise'},
     {'name': 'تنظيم الوقت', 'type': 'boolean', 'category': 'general', 'icon': 'clock'},
-    {'name': 'التوبة', 'type': 'counter', 'category': 'general', 'icon': 'heart', 'target': 100},
+    {'name': 'التوبة', 'type': 'boolean', 'category': 'general', 'icon': 'heart'},
     {'name': 'المحاسبة اليومية', 'type': 'boolean', 'category': 'general', 'icon': 'review'},
     {'name': 'الشكر', 'type': 'boolean', 'category': 'general', 'icon': 'heart'},
   ];
@@ -83,5 +83,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 7;
+  static const int dbVersion = 8;
 }
