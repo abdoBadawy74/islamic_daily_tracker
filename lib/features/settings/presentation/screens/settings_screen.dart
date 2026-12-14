@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
+import 'package:islamic_daily_tracker/core/services/permissions_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
@@ -498,6 +499,60 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             label: const Text('اختبار'),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Permissions & Battery Optimization Card
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.verified_user_outlined,
+                              color: AppColors.primary),
+                          SizedBox(width: 8),
+                          Text(
+                            'صلاحيات التطبيق والبطارية',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'لضمان عمل تنبيهات الأذان ومواقيت الصلاة بدقة حتى في الخلفية ووضع الصامت، امنح التطبيق صلاحيات الموقع والإشعارات وإلغاء تقييد البطارية.',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                            height: 1.5),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            await PermissionsService
+                                .requestAllRequiredPermissions();
+                            if (!context.mounted) return;
+                            final status =
+                                await PermissionsService.getStatus();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  status.allGranted
+                                      ? 'جميع الصلاحيات مفعلة بنجاح'
+                                      : 'يرجى تفعيل الصلاحيات المتبقية من إعدادات الهاتف',
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.security_rounded, size: 18),
+                          label: const Text('منح جميع الصلاحيات المطلوبة'),
+                        ),
                       ),
                     ],
                   ),

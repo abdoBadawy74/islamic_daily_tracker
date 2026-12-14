@@ -66,6 +66,21 @@ class NotificationService {
         }
       },
     );
+
+    try {
+      await _adhanPlayer.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: true,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.alarm,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      );
+    } catch (_) {}
+
     _initialized = true;
   }
 
@@ -142,7 +157,7 @@ class NotificationService {
     final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
         ? settings.selectedAdhanKey
         : 'adhan_qatami';
-    final channelId = 'prayer_${rawKey}_v5';
+    final channelId = 'prayer_${rawKey}_v6';
     final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
 
     await androidImpl.createNotificationChannel(
@@ -154,7 +169,8 @@ class NotificationService {
         playSound: true,
         sound: RawResourceAndroidNotificationSound(rawKey),
         enableVibration: true,
-        audioAttributesUsage: AudioAttributesUsage.notification,
+        bypassDnd: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
   }
@@ -179,7 +195,7 @@ class NotificationService {
     final rawKey = builtInAdhans.containsKey(settings.selectedAdhanKey)
         ? settings.selectedAdhanKey
         : 'adhan_qatami';
-    final channelId = 'prayer_${rawKey}_v5';
+    final channelId = 'prayer_${rawKey}_v6';
     final channelName = 'أذان الصلاة (${builtInAdhans[rawKey]})';
 
     return NotificationDetails(
@@ -192,7 +208,7 @@ class NotificationService {
         playSound: true,
         sound: RawResourceAndroidNotificationSound(rawKey),
         enableVibration: true,
-        audioAttributesUsage: AudioAttributesUsage.notification,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
       iOS: const DarwinNotificationDetails(presentSound: true),
     );
@@ -223,6 +239,19 @@ class NotificationService {
     final scheduleMode = await _getScheduleMode();
     await _syncPrayerNotifications(settings, scheduleMode);
     await _syncFastingNotifications(settings, scheduleMode);
+  }
+
+  Future<void> showFcmNotification({
+    required String title,
+    required String body,
+  }) async {
+    await init();
+    await _plugin.show(
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title: title,
+      body: body,
+      notificationDetails: _fastingNotificationDetails(),
+    );
   }
 
   Future<void> sendTestNotification(AppSettings settings) async {

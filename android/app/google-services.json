@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "503098950567",
+    "project_id": "mihrab-altaah-2026",
+    "storage_bucket": "mihrab-altaah-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:503098950567:android:71ecd95fe31c032f35ec82",
+        "android_client_info": {
+          "package_name": "com.islamictracker.islamic_daily_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDKOLPGFflz7XL1lNi7GLjnswI7fa5Xgug"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
