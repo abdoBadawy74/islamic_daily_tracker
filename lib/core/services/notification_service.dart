@@ -346,62 +346,77 @@ class NotificationService {
       final id = 100 + i;
       final preId = 300 + i;
       final iqamaId = 400 + i;
-      final nativeId = 500 + i;
+      final nativeAdhanId = 500 + i;
+      final nativePreId = 600 + i;
+      final nativeIqamaId = 700 + i;
       final enabled = settings.prayerNotifEnabled[prayer] ?? true;
 
       await _plugin.cancel(id: id);
       await _plugin.cancel(id: preId);
       await _plugin.cancel(id: iqamaId);
       if (defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          await _adhanChannel.invokeMethod('cancelPrayerAdhan', {'id': nativeId});
-        } catch (_) {}
+        for (final nId in [nativeAdhanId, nativePreId, nativeIqamaId]) {
+          try {
+            await _adhanChannel.invokeMethod('cancelPrayerAdhan', {'id': nId});
+          } catch (_) {}
+        }
       }
       if (!enabled) continue;
 
       final dt = calculatedTimes[prayer]!;
       final scheduled = _nextInstanceOfTime(dt.hour, dt.minute);
+      final preDt = dt.subtract(const Duration(minutes: 15));
+      final preScheduled = _nextInstanceOfTime(preDt.hour, preDt.minute);
+      final iqamaDt = dt.add(const Duration(minutes: 15));
+      final iqamaScheduled = _nextInstanceOfTime(iqamaDt.hour, iqamaDt.minute);
 
-      // 1. Native Android Adhan service (plays Adhan reliably & stops on volume buttons)
       if (defaultTargetPlatform == TargetPlatform.android) {
         try {
+          // 1. Native Adhan at prayer time
           await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
-            'id': nativeId,
+            'id': nativeAdhanId,
             'triggerAtMillis': scheduled.millisecondsSinceEpoch,
             'prayerName': prayer,
             'adhanKey': settings.selectedAdhanKey,
             'customPath': settings.customAdhanPath,
             'adhanEnabled': settings.adhanEnabled,
+            'mode': 'adhan',
           });
-        } catch (_) {
-          // Fallback to local notification if native channel unavailable
-          await _safeZonedSchedule(
-            id: id,
-            title: 'حان الآن وقت صلاة $prayer',
-            body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
-            scheduledDate: scheduled,
-            notificationDetails: _prayerNotificationDetails(settings),
-            scheduleMode: scheduleMode,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'prayer_adhan',
-          );
-        }
-      } else {
-        await _safeZonedSchedule(
-          id: id,
-          title: 'حان الآن وقت صلاة $prayer',
-          body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
-          scheduledDate: scheduled,
-          notificationDetails: _prayerNotificationDetails(settings),
-          scheduleMode: scheduleMode,
-          matchDateTimeComponents: DateTimeComponents.time,
-          payload: 'prayer_adhan',
-        );
+          // 2. Spoken pre-prayer alert ("اقتربت صلاة ...") 15m before
+          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
+            'id': nativePreId,
+            'triggerAtMillis': preScheduled.millisecondsSinceEpoch,
+            'prayerName': prayer,
+            'adhanKey': settings.selectedAdhanKey,
+            'customPath': settings.customAdhanPath,
+            'adhanEnabled': settings.adhanEnabled,
+            'mode': 'pre_prayer',
+          });
+          // 3. Iqama ("قد قامت الصلاة") 15m after
+          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
+            'id': nativeIqamaId,
+            'triggerAtMillis': iqamaScheduled.millisecondsSinceEpoch,
+            'prayerName': prayer,
+            'adhanKey': settings.selectedAdhanKey,
+            'customPath': settings.customAdhanPath,
+            'adhanEnabled': settings.adhanEnabled,
+            'mode': 'iqama',
+          });
+          continue;
+        } catch (_) {}
       }
 
-      // 2. 15 minutes BEFORE prayer
-      final preDt = dt.subtract(const Duration(minutes: 15));
-      final preScheduled = _nextInstanceOfTime(preDt.hour, preDt.minute);
+      // Fallback for non-Android
+      await _safeZonedSchedule(
+        id: id,
+        title: 'حان الآن وقت صلاة $prayer',
+        body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
+        scheduledDate: scheduled,
+        notificationDetails: _prayerNotificationDetails(settings),
+        scheduleMode: scheduleMode,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'prayer_adhan',
+      );
       await _safeZonedSchedule(
         id: preId,
         title: 'اقتربت صلاة $prayer',
@@ -411,14 +426,10 @@ class NotificationService {
         scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.time,
       );
-
-      // 3. 15 minutes AFTER prayer (Iqama)
-      final iqamaDt = dt.add(const Duration(minutes: 15));
-      final iqamaScheduled = _nextInstanceOfTime(iqamaDt.hour, iqamaDt.minute);
       await _safeZonedSchedule(
         id: iqamaId,
         title: 'حان الآن وقت إقامة صلاة $prayer',
-        body: 'أقم الصلاة • «الصلاة خير موضوع»',
+        body: 'قد قامت الصلاة • «الصلاة خير موضوع»',
         scheduledDate: iqamaScheduled,
         notificationDetails: _fastingNotificationDetails(),
         scheduleMode: scheduleMode,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
@@ -471,10 +472,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onPressed: () => _pickCustomAdhan(context),
                               icon: const Icon(Icons.library_music_outlined,
                                   size: 18),
-                              label: const Text('إضافة أذان من الهاتف'),
+                              label: const Text('من الهاتف'),
                             ),
                           ),
                           const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _showOnlineAdhanDownloader(context),
+                              icon: const Icon(Icons.cloud_download_outlined,
+                                  size: 18),
+                              label: const Text('تحميل أذان'),
+                            ),
+                          ),
                           IconButton(
                             onPressed: () =>
                                 NotificationService().stopAdhanPreview(),
@@ -482,23 +492,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 color: AppColors.error),
                             tooltip: 'إيقاف الصوت',
                           ),
-                          const SizedBox(width: 4),
-                          ElevatedButton.icon(
-                            onPressed: () async {
-                              await NotificationService()
-                                  .sendTestNotification(settings);
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('تم إرسال إشعار الصلاة التجريبي'),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.notifications_active_rounded,
-                                size: 18),
-                            label: const Text('اختبار'),
-                          ),
                         ],
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            await NotificationService()
+                                .sendTestNotification(settings);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تم إرسال إشعار الصلاة التجريبي'),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.notifications_active_rounded,
+                              size: 18),
+                          label: const Text('اختبار إشعار الأذان الآن'),
+                        ),
                       ),
                     ],
                   ),
@@ -585,7 +598,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'الإصدار: 1.0.0 (بدون إعلانات - لوجه الله تعالى)',
+                        'الإصدار: 1.0.0 • لا تنسونا من صالح دعائكم بظهر الغيب',
                         style: TextStyle(fontSize: 11, color: AppColors.goldDark, fontWeight: FontWeight.bold),
                       ),
                     ],
@@ -715,6 +728,132 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('تم حذف الأذان المضاف من الجهاز')),
+    );
+  }
+
+  void _showOnlineAdhanDownloader(BuildContext context) {
+    const onlineAdhans = [
+      (
+        name: 'أذان الشيخ الحصري (كامل)',
+        file: 'hosary_adhan.mp3',
+        url:
+            'https://archive.org/download/20240913_20240913_1950/%D8%A7%D9%84%D8%AD%D8%B5%D8%B1%D9%8A%20%D8%A7%D9%84%D8%A3%D8%B0%D8%A7%D9%86.mp3',
+      ),
+      (
+        name: 'أذان الشيخ أحمد العمادي (كامل)',
+        file: 'ahmed_imadi_adhan.mp3',
+        url:
+            'https://archive.org/download/adhan.notifications/Ahmed_al_Imadi_Adhan.mp3',
+      ),
+      (
+        name: 'أذان الشيخ مختار الحاج سليمان (كامل)',
+        file: 'mokhtar_adhan.mp3',
+        url:
+            'https://archive.org/download/adhan.notifications/Mokhtar_Hadj_Slimane_Adhan.mp3',
+      ),
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        String? downloadingFile;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('تحميل أذان كامل من الإنترنت'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: onlineAdhans.map((item) {
+                  final isBusy = downloadingFile == item.file;
+                  return ListTile(
+                    leading: const Icon(Icons.mosque_outlined,
+                        color: AppColors.primary),
+                    title: Text(item.name, style: const TextStyle(fontSize: 13)),
+                    trailing: isBusy
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_rounded,
+                            color: AppColors.emerald),
+                    onTap: downloadingFile != null
+                        ? null
+                        : () async {
+                            setDialogState(() => downloadingFile = item.file);
+                            try {
+                              final resp = await http
+                                  .get(Uri.parse(item.url))
+                                  .timeout(const Duration(seconds: 45));
+                              if (resp.statusCode == 200 &&
+                                  resp.bodyBytes.isNotEmpty) {
+                                final docDir =
+                                    await getApplicationDocumentsDirectory();
+                                final adhanDir =
+                                    Directory('${docDir.path}/adhan');
+                                if (!await adhanDir.exists()) {
+                                  await adhanDir.create(recursive: true);
+                                }
+                                final targetPath =
+                                    '${adhanDir.path}/${item.file}';
+                                await File(targetPath)
+                                    .writeAsBytes(resp.bodyBytes);
+
+                                if (mounted) {
+                                  setState(() {
+                                    _adhanEnabled = true;
+                                    _selectedAdhanKey = 'custom';
+                                  });
+                                }
+                                await ref
+                                    .read(homeActionsProvider)
+                                    .updateAdhanSettings(
+                                      adhanEnabled: true,
+                                      selectedAdhanKey: 'custom',
+                                      customAdhanPath: targetPath,
+                                      customAdhanName: item.name,
+                                    );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (mounted) {
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                          'تم تحميل وتعيين: ${item.name}'),
+                                    ),
+                                  );
+                                }
+                              } else {
+                                throw Exception('HTTP ${resp.statusCode}');
+                              }
+                            } catch (_) {
+                              setDialogState(() => downloadingFile = null);
+                              if (mounted) {
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'تعذر التحميل، تأكد من اتصال الإنترنت'),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                  );
+                }).toList(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    downloadingFile != null ? null : () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

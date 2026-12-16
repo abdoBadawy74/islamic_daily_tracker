@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
                         val adhanKey = call.argument<String>("adhanKey") ?: "adhan_qatami"
                         val customPath = call.argument<String>("customPath") ?: ""
                         val adhanEnabled = call.argument<Boolean>("adhanEnabled") ?: true
+                        val mode = call.argument<String>("mode") ?: "adhan"
 
                         AdhanReceiver.scheduleExact(
                             context = this,
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
                             adhanKey = adhanKey,
                             customPath = customPath,
                             adhanEnabled = adhanEnabled,
+                            mode = mode,
                             repeatDaily = true
                         )
                         result.success(true)
@@ -43,13 +45,15 @@ class MainActivity : FlutterActivity() {
                         val adhanKey = call.argument<String>("adhanKey") ?: "adhan_qatami"
                         val customPath = call.argument<String>("customPath") ?: ""
                         val adhanEnabled = call.argument<Boolean>("adhanEnabled") ?: true
+                        val mode = call.argument<String>("mode") ?: "adhan"
 
                         val serviceIntent = Intent(this, AdhanForegroundService::class.java).apply {
                             action = AdhanForegroundService.ACTION_START
-                            putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, "الظهر (تجربة)")
+                            putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, "الظهر")
                             putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
                             putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
                             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
+                            putExtra(AdhanForegroundService.EXTRA_MODE, mode)
                         }
                         ContextCompat.startForegroundService(this, serviceIntent)
                         result.success(true)

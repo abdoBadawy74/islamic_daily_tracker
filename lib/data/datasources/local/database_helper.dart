@@ -185,11 +185,13 @@ class DatabaseHelper {
     final hasTawfeeq = Sqflite.firstIntValue(
       await db.rawQuery("SELECT COUNT(*) FROM azkar_categories WHERE name = 'أدعية التوفيق والتيسير'"),
     ) ?? 0;
-    final hasThanaa = Sqflite.firstIntValue(
-      await db.rawQuery("SELECT COUNT(*) FROM azkar_categories WHERE name LIKE '%الثناء%'"),
+    final thanaaCount = Sqflite.firstIntValue(
+      await db.rawQuery(
+        "SELECT COUNT(*) FROM azkar_items WHERE category_id IN (SELECT id FROM azkar_categories WHERE name LIKE '%الثناء%')",
+      ),
     ) ?? 0;
-    // If the database has fewer than 50 items or contains old unspaced text or has tawfeeq or missing Ahl Sunnah Awrad, re-seed
-    if (count < 50 || oldTextSample.isNotEmpty || hasTawfeeq > 0 || hasThanaa == 0) {
+    // If the database has fewer than 50 items or contains old unspaced text or has tawfeeq or missing expanded Awrad, re-seed
+    if (count < 50 || oldTextSample.isNotEmpty || hasTawfeeq > 0 || thanaaCount < 10) {
       await _reseedAzkar(db);
     }
 

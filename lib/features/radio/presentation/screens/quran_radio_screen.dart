@@ -1,7 +1,11 @@
-import 'package:audioplayers/audioplayers.dart';
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 
 class _RadioStation {
   final String id;
@@ -27,10 +31,23 @@ class QuranRadioScreen extends StatefulWidget {
 }
 
 class _QuranRadioScreenState extends State<QuranRadioScreen> {
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _radioPlayer = AudioPlayer();
+  final AudioPlayer _recordingPlayer = AudioPlayer();
+
   String? _activeStationId;
   bool _isBuffering = false;
   bool _isPlaying = false;
+
+  // Live Recording State
+  bool _isRecording = false;
+  int _recordingSeconds = 0;
+  Timer? _recordingTimer;
+  StreamSubscription<List<int>>? _recordStreamSub;
+  IOSink? _recordSink;
+  HttpClient? _recordHttpClient;
+
+  List<FileSystemEntity> _savedRecordings = [];
+  String? _playingRecordingPath;
 
   static const List<_RadioStation> _stations = [
     _RadioStation(
@@ -52,22 +69,48 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
   @override
   void initState() {
     super.initState();
-    _player.onPlayerStateChanged.listen((state) {
+    _loadRecordings();
+    _radioPlayer.playerStateStream.listen((state) {
       if (!mounted) return;
+      final proc = state.processingState;
       setState(() {
-        _isPlaying = state == PlayerState.playing;
-        if (state == PlayerState.playing ||
-            state == PlayerState.stopped ||
-            state == PlayerState.completed) {
-          _isBuffering = false;
-        }
+        _isPlaying = state.playing && proc == ProcessingState.ready;
+        _isBuffering =
+            proc == ProcessingState.loading || proc == ProcessingState.buffering;
       });
     });
+    _recordingPlayer.playerStateStream.listen((state) {
+      if (!mounted) return;
+      if (state.processingState == ProcessingState.completed) {
+        setState(() => _playingRecordingPath = null);
+      }
+    });
+  }
+
+  Future<Directory> _recordingsDir() async {
+    final docDir = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docDir.path}/radio_recordings');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<void> _loadRecordings() async {
+    final dir = await _recordingsDir();
+    final files = dir
+        .listSync()
+        .where((f) => f.path.endsWith('.mp3'))
+        .toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    if (!mounted) return;
+    setState(() => _savedRecordings = files);
   }
 
   Future<void> _toggleStation(_RadioStation station) async {
     if (_activeStationId == station.id && (_isPlaying || _isBuffering)) {
-      await _player.stop();
+      await _stopRecording();
+      await _radioPlayer.stop();
       if (!mounted) return;
       setState(() {
         _activeStationId = null;
@@ -77,15 +120,20 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
       return;
     }
 
+    await _stopRecording();
+    await _recordingPlayer.stop();
+    if (!mounted) return;
     setState(() {
+      _playingRecordingPath = null;
       _activeStationId = station.id;
       _isBuffering = true;
       _isPlaying = false;
     });
 
     try {
-      await _player.stop();
-      await _player.play(UrlSource(station.streamUrl));
+      await _radioPlayer.stop();
+      await _radioPlayer.setUrl(station.streamUrl);
+      unawaited(_radioPlayer.play());
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -102,14 +150,133 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     }
   }
 
+  Future<void> _startRecording(_RadioStation station) async {
+    if (_isRecording) {
+      await _stopRecording();
+      return;
+    }
+
+    try {
+      final dir = await _recordingsDir();
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final prefix = station.id == 'cairo' ? 'القاهرة' : 'السعودية';
+      final filePath = '${dir.path}/إذاعة_${prefix}_$ts.mp3';
+
+      final client = HttpClient();
+      final req = await client
+          .getUrl(Uri.parse(station.streamUrl))
+          .timeout(const Duration(seconds: 10));
+      final resp = await req.close().timeout(const Duration(seconds: 10));
+
+      final sink = File(filePath).openWrite();
+      _recordHttpClient = client;
+      _recordSink = sink;
+      _recordStreamSub = resp.listen(
+        (chunk) => sink.add(chunk),
+        onError: (_) => _stopRecording(),
+        onDone: () => _stopRecording(),
+      );
+
+      _recordingTimer?.cancel();
+      setState(() {
+        _isRecording = true;
+        _recordingSeconds = 0;
+      });
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() => _recordingSeconds++);
+      });
+    } catch (_) {
+      await _stopRecording();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر بدء التسجيل من البث المباشر'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    await _recordStreamSub?.cancel();
+    _recordStreamSub = null;
+    try {
+      await _recordSink?.flush();
+      await _recordSink?.close();
+    } catch (_) {}
+    _recordSink = null;
+    _recordHttpClient?.close(force: true);
+    _recordHttpClient = null;
+
+    if (mounted && _isRecording) {
+      setState(() {
+        _isRecording = false;
+        _recordingSeconds = 0;
+      });
+      await _loadRecordings();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حفظ التسجيل بنجاح')),
+        );
+      }
+    }
+  }
+
+  Future<void> _togglePlayRecording(String path) async {
+    if (_playingRecordingPath == path) {
+      await _recordingPlayer.stop();
+      setState(() => _playingRecordingPath = null);
+      return;
+    }
+    await _radioPlayer.stop();
+    setState(() {
+      _activeStationId = null;
+      _isPlaying = false;
+      _isBuffering = false;
+      _playingRecordingPath = path;
+    });
+    await _recordingPlayer.setFilePath(path);
+    unawaited(_recordingPlayer.play());
+  }
+
+  Future<void> _deleteRecording(String path) async {
+    if (_playingRecordingPath == path) {
+      await _recordingPlayer.stop();
+      setState(() => _playingRecordingPath = null);
+    }
+    final file = File(path);
+    if (await file.exists()) {
+      await file.delete();
+    }
+    await _loadRecordings();
+  }
+
+  String _formatDuration(int totalSeconds) {
+    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   void dispose() {
-    _player.dispose();
+    _recordingTimer?.cancel();
+    _recordStreamSub?.cancel();
+    _recordSink?.close();
+    _recordHttpClient?.close(force: true);
+    _radioPlayer.dispose();
+    _recordingPlayer.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final activeStation = _stations
+        .where((s) => s.id == _activeStationId)
+        .firstOrNull;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('إذاعة القرآن الكريم'),
@@ -146,7 +313,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'استمع لتلاوات عطرة على مدار الساعة من القاهرة والسعودية',
+                        'استمع وسجّل تلاوات عطرة من القاهرة والسعودية',
                         style: TextStyle(
                           color: AppColors.goldLight,
                           fontSize: 12,
@@ -263,6 +430,88 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
               ),
             );
           }),
+
+          // Record Control Bar when a station is active
+          if (activeStation != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      _isRecording ? AppColors.error : AppColors.goldDark,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: () => _startRecording(activeStation),
+                icon: Icon(
+                  _isRecording
+                      ? Icons.stop_rounded
+                      : Icons.fiber_manual_record_rounded,
+                  color: Colors.white,
+                ),
+                label: Text(
+                  _isRecording
+                      ? 'إيقاف التسجيل (${_formatDuration(_recordingSeconds)})'
+                      : 'تسجيل من ${activeStation.title}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+
+          if (_savedRecordings.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 6),
+              child: Text(
+                'التسجيلات المحفوظة',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            ..._savedRecordings.map((file) {
+              final name = file.path.split(Platform.pathSeparator).last;
+              final isPlayingThis = _playingRecordingPath == file.path;
+              return AppCard(
+                margin:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        isPlayingThis
+                            ? Icons.stop_circle_rounded
+                            : Icons.play_circle_outline_rounded,
+                        color: AppColors.primary,
+                        size: 30,
+                      ),
+                      onPressed: () => _togglePlayRecording(file.path),
+                    ),
+                    Expanded(
+                      child: Text(
+                        name.replaceAll('.mp3', ''),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppColors.error, size: 20),
+                      onPressed: () => _deleteRecording(file.path),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
         ],
       ),
     );

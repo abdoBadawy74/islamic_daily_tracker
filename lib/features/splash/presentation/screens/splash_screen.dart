@@ -4,7 +4,6 @@ import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/firebase_messaging_service.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
-import 'package:islamic_daily_tracker/core/services/permissions_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
@@ -46,11 +45,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       final repo = ref.read(settingsRepositoryProvider);
       var settings = await repo.getSettings();
 
-      await PermissionsService.requestAllRequiredPermissions();
-
       if (settings.autoLocationEnabled) {
         final detected = await PrayerTimeService.detectLocation(
-          requestPermissionIfNeeded: true,
+          requestPermissionIfNeeded: false,
         );
         if (detected != null) {
           settings = settings.copyWith(

@@ -10,18 +10,24 @@ import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.util.Locale
 
 class AdhanForegroundService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
+    private var tts: TextToSpeech? = null
     private var volumeObserver: ContentObserver? = null
     private var initialAlarmVol: Int = -1
     private var initialMusicVol: Int = -1
@@ -34,6 +40,7 @@ class AdhanForegroundService : Service() {
         const val EXTRA_ADHAN_KEY = "adhanKey"
         const val EXTRA_CUSTOM_PATH = "customPath"
         const val EXTRA_ADHAN_ENABLED = "adhanEnabled"
+        const val EXTRA_MODE = "mode" // "adhan" | "pre_prayer" | "iqama"
         private const val CHANNEL_ID = "adhan_playback_service_v1"
         private const val NOTIF_ID = 777
     }
@@ -50,16 +57,37 @@ class AdhanForegroundService : Service() {
         val adhanKey = intent?.getStringExtra(EXTRA_ADHAN_KEY) ?: "adhan_qatami"
         val customPath = intent?.getStringExtra(EXTRA_CUSTOM_PATH) ?: ""
         val adhanEnabled = intent?.getBooleanExtra(EXTRA_ADHAN_ENABLED, true) ?: true
+        val mode = intent?.getStringExtra(EXTRA_MODE) ?: "adhan"
 
         createNotificationChannel()
-        val notification = buildNotification(prayerName)
+        val notification = buildNotification(prayerName, mode)
         startForeground(NOTIF_ID, notification)
 
-        if (adhanEnabled) {
-            playAdhan(adhanKey, customPath)
-            registerVolumeButtonObserver()
-        } else {
-            Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 5000)
+        when (mode) {
+            "pre_prayer" -> {
+                if (adhanEnabled) {
+                    speakPrePrayer(prayerName)
+                    registerVolumeButtonObserver()
+                } else {
+                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
+                }
+            }
+            "iqama" -> {
+                if (adhanEnabled) {
+                    playRawOrCustom("iqama", "")
+                    registerVolumeButtonObserver()
+                } else {
+                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
+                }
+            }
+            else -> {
+                if (adhanEnabled) {
+                    playRawOrCustom(adhanKey, customPath)
+                    registerVolumeButtonObserver()
+                } else {
+                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 5000)
+                }
+            }
         }
 
         return START_NOT_STICKY
@@ -69,10 +97,10 @@ class AdhanForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "تشغيل الأذان",
+                "تشغيل الأذان والإقامة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "إشعار تشغيل الأذان وقت الصلاة"
+                description = "إشعار تشغيل الأذان والإقامة والتنبيه قبل الصلاة"
                 setSound(null, null)
                 enableVibration(true)
             }
@@ -81,7 +109,7 @@ class AdhanForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(prayerName: String): android.app.Notification {
+    private fun buildNotification(prayerName: String, mode: String): android.app.Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -98,19 +126,96 @@ class AdhanForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val (title, text, actionLabel) = when (mode) {
+            "pre_prayer" -> Triple(
+                "اقتربت صلاة $prayerName",
+                "متبقي 15 دقيقة على أذان $prayerName",
+                "إيقاف"
+            )
+            "iqama" -> Triple(
+                "حان الآن وقت إقامة صلاة $prayerName",
+                "قد قامت الصلاة • «الصلاة خير موضوع»",
+                "إيقاف الإقامة"
+            )
+            else -> Triple(
+                "حان الآن وقت صلاة $prayerName",
+                "حيّ على الصلاة، حيّ على الفلاح • اضغط زر الصوت لإيقاف الأذان",
+                "إيقاف الأذان"
+            )
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("حان الآن وقت صلاة $prayerName")
-            .setContentText("حيّ على الصلاة، حيّ على الفلاح • اضغط زر الصوت لإيقاف الأذان")
+            .setContentTitle(title)
+            .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(openPending)
-            .addAction(0, "إيقاف الأذان", stopPending)
+            .addAction(0, actionLabel, stopPending)
             .setAutoCancel(true)
             .build()
     }
 
-    private fun playAdhan(adhanKey: String, customPath: String) {
+    private fun speakPrePrayer(prayerName: String) {
+        try {
+            tts?.shutdown()
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val arLocale = Locale("ar", "EG")
+                    val res = tts?.setLanguage(arLocale)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        playFallbackChime()
+                        return@TextToSpeech
+                    }
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            Handler(Looper.getMainLooper()).post { stopAdhanAndService() }
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            Handler(Looper.getMainLooper()).post { stopAdhanAndService() }
+                        }
+                    })
+                    val params = Bundle()
+                    params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
+                    tts?.speak("اقتربت صلاة $prayerName", TextToSpeech.QUEUE_FLUSH, params, "pre_prayer")
+                } else {
+                    playFallbackChime()
+                }
+            }
+        } catch (_: Exception) {
+            playFallbackChime()
+        }
+    }
+
+    private fun playFallbackChime() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(this, uri)
+            player.setOnCompletionListener { stopAdhanAndService() }
+            player.prepare()
+            player.start()
+            mediaPlayer = player
+        } catch (_: Exception) {
+            stopAdhanAndService()
+        }
+    }
+
+    private fun playRawOrCustom(key: String, customPath: String) {
         try {
             mediaPlayer?.release()
             val player = MediaPlayer()
@@ -121,10 +226,11 @@ class AdhanForegroundService : Service() {
                     .build()
             )
 
-            if (adhanKey == "custom" && customPath.isNotEmpty() && File(customPath).exists()) {
+            if (key == "custom" && customPath.isNotEmpty() && File(customPath).exists()) {
                 player.setDataSource(customPath)
             } else {
-                val resId = when (adhanKey) {
+                val resId = when (key) {
+                    "iqama" -> R.raw.iqama_sound
                     "adhan_afasy" -> R.raw.adhan_afasy
                     "adhan_hamathani" -> R.raw.adhan_hamathani
                     else -> R.raw.adhan_qatami
@@ -180,6 +286,12 @@ class AdhanForegroundService : Service() {
         } catch (_: Exception) {}
 
         try {
+            tts?.stop()
+            tts?.shutdown()
+            tts = null
+        } catch (_: Exception) {}
+
+        try {
             mediaPlayer?.stop()
             mediaPlayer?.release()
             mediaPlayer = null
@@ -197,6 +309,9 @@ class AdhanForegroundService : Service() {
     override fun onDestroy() {
         try {
             volumeObserver?.let { contentResolver.unregisterContentObserver(it) }
+        } catch (_: Exception) {}
+        try {
+            tts?.shutdown()
         } catch (_: Exception) {}
         try {
             mediaPlayer?.release()

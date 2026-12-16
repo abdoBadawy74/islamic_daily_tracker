@@ -1,26 +1,53 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/worship_icons.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_detail_screen.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/screens/hisn_chapter_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/pdf_book_viewer_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/providers/azkar_providers.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 
-class BookChaptersScreen extends ConsumerWidget {
+final hisnChaptersProvider = FutureProvider<List<HisnChapter>>((ref) async {
+  final raw = await rootBundle.loadString('assets/data/hisn_almuslim.json');
+  final Map<String, dynamic> decoded = jsonDecode(raw) as Map<String, dynamic>;
+  return decoded.entries.map((e) {
+    final val = e.value as Map<String, dynamic>;
+    final texts = (val['text'] as List<dynamic>? ?? [])
+        .map((t) => t.toString().trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final footnotes = (val['footnote'] as List<dynamic>? ?? [])
+        .map((f) => f.toString().trim())
+        .toList();
+    return HisnChapter(title: e.key, texts: texts, footnotes: footnotes);
+  }).toList();
+});
+
+class BookChaptersScreen extends ConsumerStatefulWidget {
   final PdfBookInfo book;
 
   const BookChaptersScreen({super.key, required this.book});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final categoriesAsync = ref.watch(azkarCategoriesProvider);
+  ConsumerState<BookChaptersScreen> createState() => _BookChaptersScreenState();
+}
+
+class _BookChaptersScreenState extends ConsumerState<BookChaptersScreen> {
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final isAwrad = widget.book.key == 'awrad_ahl_sunnah';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(book.title),
+        title: Text(widget.book.title),
         actions: [
           IconButton(
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -29,55 +56,162 @@ class BookChaptersScreen extends ConsumerWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => PdfBookViewerScreen(book: book),
+                  builder: (_) => PdfBookViewerScreen(book: widget.book),
                 ),
               );
             },
           ),
         ],
       ),
-      body: categoriesAsync.when(
-        data: (allCategories) {
-          final chapters = _filterChaptersForBook(allCategories, book.key);
-
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            itemCount: chapters.length,
-            itemBuilder: (context, index) {
-              final cat = chapters[index];
-              return _ChapterCard(category: cat);
-            },
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('خطأ: $err')),
-      ),
+      body: isAwrad ? _buildAwradBody() : _buildHisnOrNaseehaBody(),
     );
   }
 
-  List<AzkarCategory> _filterChaptersForBook(
-    List<AzkarCategory> all,
-    String bookKey,
-  ) {
-    if (bookKey == 'awrad_ahl_sunnah') {
-      return all.where((c) => c.name.startsWith('وِرْدُ')).toList();
-    }
-    if (bookKey == 'hisn_almuslim') {
-      return all.where((c) => !c.name.startsWith('وِرْدُ')).toList();
-    }
-    // mokhtasar_naseeha: curated chapters of authentic adhkar & supplications
-    const naseehaNames = [
-      'أذكار الصباح',
-      'أذكار المساء',
-      'أذكار بعد الصلاة',
-      'وِرْدُ السؤالات وجوامع الدعاء',
-      'وِرْدُ الاستغفار والتوبة',
-      'وِرْدُ الكرب والهم والحزن',
-      'وِرْدُ الشكر والحمد',
-    ];
-    final filtered =
-        all.where((c) => naseehaNames.contains(c.name)).toList();
-    return filtered.isNotEmpty ? filtered : all;
+  Widget _buildAwradBody() {
+    final categoriesAsync = ref.watch(azkarCategoriesProvider);
+    return categoriesAsync.when(
+      data: (allCategories) {
+        final chapters =
+            allCategories.where((c) => c.name.startsWith('وِرْدُ')).toList();
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          itemCount: chapters.length,
+          itemBuilder: (context, index) =>
+              _ChapterCard(category: chapters[index]),
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => Center(child: Text('خطأ: $err')),
+    );
+  }
+
+  Widget _buildHisnOrNaseehaBody() {
+    final hisnAsync = ref.watch(hisnChaptersProvider);
+    return hisnAsync.when(
+      data: (allChapters) {
+        var chapters = allChapters;
+        if (widget.book.key == 'mokhtasar_naseeha') {
+          chapters = allChapters
+              .where((c) =>
+                  c.title.contains('فضل') ||
+                  c.title.contains('الصباح') ||
+                  c.title.contains('المساء') ||
+                  c.title.contains('النوم') ||
+                  c.title.contains('الاستيقاظ') ||
+                  c.title.contains('الوضوء') ||
+                  c.title.contains('الأذان') ||
+                  c.title.contains('الصلاة') ||
+                  c.title.contains('الركوع') ||
+                  c.title.contains('السجود') ||
+                  c.title.contains('الكرب') ||
+                  c.title.contains('الهم') ||
+                  c.title.contains('المريض') ||
+                  c.title.contains('الاستغفار') ||
+                  c.title.contains('البيت') ||
+                  c.title.contains('المسجد') ||
+                  c.title.contains('الطعام'))
+              .toList();
+        }
+
+        if (_search.isNotEmpty) {
+          chapters = chapters
+              .where((c) => c.title.contains(_search))
+              .toList();
+        }
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: TextField(
+                decoration: InputDecoration(
+                  hintText: 'ابحث في أبواب ${widget.book.title}...',
+                  prefixIcon: const Icon(Icons.search, color: AppColors.primary),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                ),
+                onChanged: (v) => setState(() => _search = v.trim()),
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                itemCount: chapters.length,
+                itemBuilder: (context, index) {
+                  final ch = chapters[index];
+                  return AppCard(
+                    margin:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => HisnChapterDetailScreen(chapter: ch),
+                        ),
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${index + 1}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ch.title,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${ch.texts.length} ذكر/نص',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: AppColors.textLight,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => Center(child: Text('خطأ: $err')),
+    );
   }
 }
 

@@ -14,6 +14,7 @@ class AdhanReceiver : BroadcastReceiver() {
         val adhanKey = intent.getStringExtra(AdhanForegroundService.EXTRA_ADHAN_KEY) ?: "adhan_qatami"
         val customPath = intent.getStringExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH) ?: ""
         val adhanEnabled = intent.getBooleanExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, true)
+        val mode = intent.getStringExtra(AdhanForegroundService.EXTRA_MODE) ?: "adhan"
         val alarmId = intent.getIntExtra("alarmId", -1)
         val repeatDaily = intent.getBooleanExtra("repeatDaily", false)
 
@@ -23,6 +24,7 @@ class AdhanReceiver : BroadcastReceiver() {
             putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
             putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
+            putExtra(AdhanForegroundService.EXTRA_MODE, mode)
         }
         ContextCompat.startForegroundService(context, serviceIntent)
 
@@ -37,6 +39,7 @@ class AdhanReceiver : BroadcastReceiver() {
                 adhanKey = adhanKey,
                 customPath = customPath,
                 adhanEnabled = adhanEnabled,
+                mode = mode,
                 repeatDaily = true
             )
         }
@@ -51,6 +54,7 @@ class AdhanReceiver : BroadcastReceiver() {
             adhanKey: String,
             customPath: String,
             adhanEnabled: Boolean,
+            mode: String,
             repeatDaily: Boolean
         ) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -61,6 +65,7 @@ class AdhanReceiver : BroadcastReceiver() {
                 putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
                 putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
                 putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
+                putExtra(AdhanForegroundService.EXTRA_MODE, mode)
             }
             val pending = PendingIntent.getBroadcast(
                 context,
