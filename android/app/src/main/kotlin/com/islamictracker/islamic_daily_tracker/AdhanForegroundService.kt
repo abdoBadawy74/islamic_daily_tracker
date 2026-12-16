@@ -41,6 +41,7 @@ class AdhanForegroundService : Service() {
         const val EXTRA_CUSTOM_PATH = "customPath"
         const val EXTRA_ADHAN_ENABLED = "adhanEnabled"
         const val EXTRA_MODE = "mode" // "adhan" | "pre_prayer" | "iqama"
+        const val EXTRA_CUSTOM_IQAMA_PATH = "customIqamaPath"
         private const val CHANNEL_ID = "adhan_playback_service_v1"
         private const val NOTIF_ID = 777
     }
@@ -56,6 +57,7 @@ class AdhanForegroundService : Service() {
         val prayerName = intent?.getStringExtra(EXTRA_PRAYER_NAME) ?: "الصلاة"
         val adhanKey = intent?.getStringExtra(EXTRA_ADHAN_KEY) ?: "adhan_qatami"
         val customPath = intent?.getStringExtra(EXTRA_CUSTOM_PATH) ?: ""
+        val customIqamaPath = intent?.getStringExtra(EXTRA_CUSTOM_IQAMA_PATH) ?: ""
         val adhanEnabled = intent?.getBooleanExtra(EXTRA_ADHAN_ENABLED, true) ?: true
         val mode = intent?.getStringExtra(EXTRA_MODE) ?: "adhan"
 
@@ -66,7 +68,7 @@ class AdhanForegroundService : Service() {
         when (mode) {
             "pre_prayer" -> {
                 if (adhanEnabled) {
-                    speakPrePrayer(prayerName)
+                    speakArabicPhrase("اقتربت صلاة $prayerName")
                     registerVolumeButtonObserver()
                 } else {
                     Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
@@ -74,7 +76,11 @@ class AdhanForegroundService : Service() {
             }
             "iqama" -> {
                 if (adhanEnabled) {
-                    playRawOrCustom("iqama", "")
+                    if (customIqamaPath.isNotEmpty() && File(customIqamaPath).exists()) {
+                        playRawOrCustom("custom", customIqamaPath)
+                    } else {
+                        speakArabicPhrase("قد قامت الصلاة، قد قامت الصلاة")
+                    }
                     registerVolumeButtonObserver()
                 } else {
                     Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
@@ -156,7 +162,7 @@ class AdhanForegroundService : Service() {
             .build()
     }
 
-    private fun speakPrePrayer(prayerName: String) {
+    private fun speakArabicPhrase(phrase: String) {
         try {
             tts?.shutdown()
             tts = TextToSpeech(this) { status ->
@@ -185,7 +191,7 @@ class AdhanForegroundService : Service() {
                     })
                     val params = Bundle()
                     params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-                    tts?.speak("اقتربت صلاة $prayerName", TextToSpeech.QUEUE_FLUSH, params, "pre_prayer")
+                    tts?.speak(phrase, TextToSpeech.QUEUE_FLUSH, params, "spoken_alert")
                 } else {
                     playFallbackChime()
                 }
@@ -230,7 +236,6 @@ class AdhanForegroundService : Service() {
                 player.setDataSource(customPath)
             } else {
                 val resId = when (key) {
-                    "iqama" -> R.raw.iqama_sound
                     "adhan_afasy" -> R.raw.adhan_afasy
                     "adhan_hamathani" -> R.raw.adhan_hamathani
                     else -> R.raw.adhan_qatami

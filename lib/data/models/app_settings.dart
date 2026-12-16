@@ -22,6 +22,8 @@ class AppSettings {
   final String selectedAdhanKey; // 'adhan_qatami' | 'adhan_afasy' | 'adhan_hamathani' | 'custom'
   final String customAdhanPath;
   final String customAdhanName;
+  final String customIqamaPath;
+  final String customIqamaName;
 
   static const Map<String, bool> defaultPrayerNotifEnabled = {
     'الفجر': true,
@@ -49,6 +51,8 @@ class AppSettings {
     this.selectedAdhanKey = 'adhan_qatami',
     this.customAdhanPath = '',
     this.customAdhanName = '',
+    this.customIqamaPath = '',
+    this.customIqamaName = '',
   });
 
   AppSettings copyWith({
@@ -69,6 +73,8 @@ class AppSettings {
     String? selectedAdhanKey,
     String? customAdhanPath,
     String? customAdhanName,
+    String? customIqamaPath,
+    String? customIqamaName,
   }) {
     return AppSettings(
       userName: userName ?? this.userName,
@@ -91,6 +97,8 @@ class AppSettings {
       selectedAdhanKey: selectedAdhanKey ?? this.selectedAdhanKey,
       customAdhanPath: customAdhanPath ?? this.customAdhanPath,
       customAdhanName: customAdhanName ?? this.customAdhanName,
+      customIqamaPath: customIqamaPath ?? this.customIqamaPath,
+      customIqamaName: customIqamaName ?? this.customIqamaName,
     );
   }
 
@@ -112,6 +120,8 @@ class AppSettings {
       'selected_adhan_key': selectedAdhanKey,
       'custom_adhan_path': customAdhanPath,
       'custom_adhan_name': customAdhanName,
+      'custom_iqama_path': customIqamaPath,
+      'custom_iqama_name': customIqamaName,
     };
 
     for (final name in defaultPrayerNotifEnabled.keys) {
@@ -146,6 +156,8 @@ class AppSettings {
       selectedAdhanKey: map['selected_adhan_key'] ?? 'adhan_qatami',
       customAdhanPath: map['custom_adhan_path'] ?? '',
       customAdhanName: map['custom_adhan_name'] ?? '',
+      customIqamaPath: map['custom_iqama_path'] ?? '',
+      customIqamaName: map['custom_iqama_name'] ?? '',
     );
   }
 }

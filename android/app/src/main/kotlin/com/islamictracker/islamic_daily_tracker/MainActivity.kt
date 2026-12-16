@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity() {
                         val prayerName = call.argument<String>("prayerName") ?: "الصلاة"
                         val adhanKey = call.argument<String>("adhanKey") ?: "adhan_qatami"
                         val customPath = call.argument<String>("customPath") ?: ""
+                        val customIqamaPath = call.argument<String>("customIqamaPath") ?: ""
                         val adhanEnabled = call.argument<Boolean>("adhanEnabled") ?: true
                         val mode = call.argument<String>("mode") ?: "adhan"
 
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
                             prayerName = prayerName,
                             adhanKey = adhanKey,
                             customPath = customPath,
+                            customIqamaPath = customIqamaPath,
                             adhanEnabled = adhanEnabled,
                             mode = mode,
                             repeatDaily = true
@@ -44,6 +46,7 @@ class MainActivity : FlutterActivity() {
                     "testAdhanNow" -> {
                         val adhanKey = call.argument<String>("adhanKey") ?: "adhan_qatami"
                         val customPath = call.argument<String>("customPath") ?: ""
+                        val customIqamaPath = call.argument<String>("customIqamaPath") ?: ""
                         val adhanEnabled = call.argument<Boolean>("adhanEnabled") ?: true
                         val mode = call.argument<String>("mode") ?: "adhan"
 
@@ -52,6 +55,7 @@ class MainActivity : FlutterActivity() {
                             putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, "الظهر")
                             putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
                             putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
+                            putExtra(AdhanForegroundService.EXTRA_CUSTOM_IQAMA_PATH, customIqamaPath)
                             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
                             putExtra(AdhanForegroundService.EXTRA_MODE, mode)
                         }

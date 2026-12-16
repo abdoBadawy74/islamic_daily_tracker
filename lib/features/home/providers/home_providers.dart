@@ -366,6 +366,8 @@ class HomeActions {
     String? selectedAdhanKey,
     String? customAdhanPath,
     String? customAdhanName,
+    String? customIqamaPath,
+    String? customIqamaName,
   }) async {
     final repo = _ref.read(settingsRepositoryProvider);
     final current = await repo.getSettings();
@@ -374,6 +376,8 @@ class HomeActions {
       selectedAdhanKey: selectedAdhanKey,
       customAdhanPath: customAdhanPath,
       customAdhanName: customAdhanName,
+      customIqamaPath: customIqamaPath,
+      customIqamaName: customIqamaName,
     );
     await repo.saveAllSettings(updated);
     await NotificationService().syncAllNotifications(updated);

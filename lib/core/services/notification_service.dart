@@ -399,6 +399,7 @@ class NotificationService {
             'prayerName': prayer,
             'adhanKey': settings.selectedAdhanKey,
             'customPath': settings.customAdhanPath,
+            'customIqamaPath': settings.customIqamaPath,
             'adhanEnabled': settings.adhanEnabled,
             'mode': 'iqama',
           });

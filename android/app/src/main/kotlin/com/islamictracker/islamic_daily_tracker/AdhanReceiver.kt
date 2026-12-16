@@ -13,6 +13,7 @@ class AdhanReceiver : BroadcastReceiver() {
         val prayerName = intent.getStringExtra(AdhanForegroundService.EXTRA_PRAYER_NAME) ?: "الصلاة"
         val adhanKey = intent.getStringExtra(AdhanForegroundService.EXTRA_ADHAN_KEY) ?: "adhan_qatami"
         val customPath = intent.getStringExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH) ?: ""
+        val customIqamaPath = intent.getStringExtra(AdhanForegroundService.EXTRA_CUSTOM_IQAMA_PATH) ?: ""
         val adhanEnabled = intent.getBooleanExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, true)
         val mode = intent.getStringExtra(AdhanForegroundService.EXTRA_MODE) ?: "adhan"
         val alarmId = intent.getIntExtra("alarmId", -1)
@@ -23,6 +24,7 @@ class AdhanReceiver : BroadcastReceiver() {
             putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, prayerName)
             putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
             putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
+            putExtra(AdhanForegroundService.EXTRA_CUSTOM_IQAMA_PATH, customIqamaPath)
             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
             putExtra(AdhanForegroundService.EXTRA_MODE, mode)
         }
@@ -38,6 +40,7 @@ class AdhanReceiver : BroadcastReceiver() {
                 prayerName = prayerName,
                 adhanKey = adhanKey,
                 customPath = customPath,
+                customIqamaPath = customIqamaPath,
                 adhanEnabled = adhanEnabled,
                 mode = mode,
                 repeatDaily = true
@@ -53,6 +56,7 @@ class AdhanReceiver : BroadcastReceiver() {
             prayerName: String,
             adhanKey: String,
             customPath: String,
+            customIqamaPath: String,
             adhanEnabled: Boolean,
             mode: String,
             repeatDaily: Boolean
@@ -64,6 +68,7 @@ class AdhanReceiver : BroadcastReceiver() {
                 putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, prayerName)
                 putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
                 putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
+                putExtra(AdhanForegroundService.EXTRA_CUSTOM_IQAMA_PATH, customIqamaPath)
                 putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
                 putExtra(AdhanForegroundService.EXTRA_MODE, mode)
             }

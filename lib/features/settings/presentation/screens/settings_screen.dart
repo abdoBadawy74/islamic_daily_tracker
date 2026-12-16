@@ -513,6 +513,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           label: const Text('اختبار إشعار الأذان الآن'),
                         ),
                       ),
+                      const Divider(height: 20),
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.record_voice_over_outlined,
+                            color: AppColors.primary),
+                        title: const Text(
+                          'صوت الإقامة (بعد الأذان بـ 15 دقيقة)',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          settings.customIqamaName.isNotEmpty
+                              ? settings.customIqamaName
+                              : 'الافتراضي: نطق مختصر «قد قامت الصلاة»',
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.emerald),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.upload_file_outlined,
+                                  color: AppColors.primary),
+                              tooltip: 'اختيار صوت إقامة من الهاتف',
+                              onPressed: () => _pickCustomIqama(context),
+                            ),
+                            if (settings.customIqamaName.isNotEmpty)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline,
+                                    color: AppColors.error),
+                                tooltip: 'حذف صوت الإقامة',
+                                onPressed: () => _deleteCustomIqama(settings),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -728,6 +766,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('تم حذف الأذان المضاف من الجهاز')),
+    );
+  }
+
+  Future<void> _pickCustomIqama(BuildContext context) async {
+    final files = await FilePicker.pickFiles(type: FileType.audio);
+    if (files.isEmpty || files.first.path == null) return;
+
+    final picked = File(files.first.path!);
+    final fileName = files.first.name;
+    final docDir = await getApplicationDocumentsDirectory();
+    final adhanDir = Directory('${docDir.path}/adhan');
+    if (!await adhanDir.exists()) {
+      await adhanDir.create(recursive: true);
+    }
+    final targetPath = '${adhanDir.path}/iqama_$fileName';
+    await picked.copy(targetPath);
+
+    await ref.read(homeActionsProvider).updateAdhanSettings(
+          customIqamaPath: targetPath,
+          customIqamaName: fileName,
+        );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم تعيين صوت الإقامة: $fileName')),
+    );
+  }
+
+  Future<void> _deleteCustomIqama(AppSettings settings) async {
+    if (settings.customIqamaPath.isNotEmpty) {
+      final file = File(settings.customIqamaPath);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+    await ref.read(homeActionsProvider).updateAdhanSettings(
+          customIqamaPath: '',
+          customIqamaName: '',
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم حذف صوت الإقامة المضاف')),
     );
   }
 
