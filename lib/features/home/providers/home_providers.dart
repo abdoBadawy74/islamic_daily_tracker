@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
@@ -56,6 +57,69 @@ final dailyRecordsProvider = FutureProvider.autoDispose<List<DailyRecord>>((ref)
   final date = ref.watch(selectedDateProvider);
   final repo = ref.watch(worshipRepositoryProvider);
   return repo.getRecordsByDate(date);
+});
+
+class HijriMonthlyWorshipStat {
+  final int completedDays;
+  final int sumValue;
+
+  const HijriMonthlyWorshipStat({
+    required this.completedDays,
+    required this.sumValue,
+  });
+}
+
+class HijriMonthlySummary {
+  final String monthName;
+  final int daysInMonth;
+  final Map<String, HijriMonthlyWorshipStat> byWorship;
+
+  const HijriMonthlySummary({
+    required this.monthName,
+    required this.daysInMonth,
+    required this.byWorship,
+  });
+}
+
+// Hijri Monthly Stats Provider (calculated from 1st of current Hijri month)
+final hijriMonthlyStatsProvider =
+    FutureProvider.autoDispose<HijriMonthlySummary>((ref) async {
+  final selectedDate = ref.watch(selectedDateProvider);
+  // Depend on dailyRecordsProvider so monthly stats refresh on any toggle/increment
+  ref.watch(dailyRecordsProvider);
+
+  final hijri = HijriCalendar.fromDate(selectedDate);
+  final daysInMonth = hijri.lengthOfMonth;
+  final monthStart = AppDateUtils.getDateOnly(
+    selectedDate.subtract(Duration(days: hijri.hDay - 1)),
+  );
+  final monthEnd = monthStart.add(Duration(days: daysInMonth - 1));
+  final monthName = (hijri.hMonth >= 1 && hijri.hMonth <= 12)
+      ? AppDateUtils.hijriMonthNames[hijri.hMonth - 1]
+      : hijri.longMonthName;
+
+  final repo = ref.watch(worshipRepositoryProvider);
+  final records = await repo.getRecordsByDateRange(monthStart, monthEnd);
+
+  final map = <String, ({int days, int sum})>{};
+  for (final r in records) {
+    final prev = map[r.worshipId] ?? (days: 0, sum: 0);
+    map[r.worshipId] = (
+      days: prev.days + (r.isCompleted ? 1 : 0),
+      sum: prev.sum + r.currentValue,
+    );
+  }
+
+  return HijriMonthlySummary(
+    monthName: monthName,
+    daysInMonth: daysInMonth,
+    byWorship: map.map(
+      (k, v) => MapEntry(
+        k,
+        HijriMonthlyWorshipStat(completedDays: v.days, sumValue: v.sum),
+      ),
+    ),
+  );
 });
 
 // Daily Completion Progress Calculator
@@ -183,8 +247,9 @@ class HomeActions {
     final repo = _ref.read(worshipRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
     final target = worship.target ?? 100;
-    final currentVal = (currentRecord?.currentValue ?? 0) + delta;
-    final newVal = currentVal < 0 ? 0 : currentVal;
+    final currentVal = currentRecord?.currentValue ?? 0;
+    if (delta > 0 && currentVal >= target) return;
+    final newVal = (currentVal + delta).clamp(0, target);
 
     final record = (currentRecord ?? DailyRecord(
       id: _uuid.v4(),

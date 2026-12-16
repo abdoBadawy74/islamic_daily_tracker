@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
@@ -19,6 +20,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   final AudioPlayer _adhanPlayer = AudioPlayer();
+  static const MethodChannel _adhanChannel =
+      MethodChannel('com.islamictracker/adhan_alarm');
   bool _initialized = false;
   String _activeCustomAdhanPath = '';
 
@@ -258,10 +261,17 @@ class NotificationService {
     await init();
     await requestPermissions();
     await _ensurePrayerChannel(settings);
-    _activeCustomAdhanPath =
-        (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
-            ? settings.customAdhanPath
-            : '';
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _adhanChannel.invokeMethod('testAdhanNow', {
+          'adhanKey': settings.selectedAdhanKey,
+          'customPath': settings.customAdhanPath,
+          'adhanEnabled': settings.adhanEnabled,
+        });
+        return;
+      } catch (_) {}
+    }
 
     await _plugin.show(
       id: 999,
@@ -270,13 +280,6 @@ class NotificationService {
       notificationDetails: _prayerNotificationDetails(settings),
       payload: 'prayer_adhan',
     );
-
-    if (settings.adhanEnabled &&
-        settings.selectedAdhanKey == 'custom' &&
-        settings.customAdhanPath.isNotEmpty &&
-        File(settings.customAdhanPath).existsSync()) {
-      await playCustomAdhanFile(settings.customAdhanPath);
-    }
   }
 
   Future<void> _safeZonedSchedule({
@@ -341,23 +344,85 @@ class NotificationService {
     for (int i = 0; i < AppConstants.prayerNames.length; i++) {
       final prayer = AppConstants.prayerNames[i];
       final id = 100 + i;
+      final preId = 300 + i;
+      final iqamaId = 400 + i;
+      final nativeId = 500 + i;
       final enabled = settings.prayerNotifEnabled[prayer] ?? true;
 
       await _plugin.cancel(id: id);
+      await _plugin.cancel(id: preId);
+      await _plugin.cancel(id: iqamaId);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _adhanChannel.invokeMethod('cancelPrayerAdhan', {'id': nativeId});
+        } catch (_) {}
+      }
       if (!enabled) continue;
 
       final dt = calculatedTimes[prayer]!;
       final scheduled = _nextInstanceOfTime(dt.hour, dt.minute);
 
+      // 1. Native Android Adhan service (plays Adhan reliably & stops on volume buttons)
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
+            'id': nativeId,
+            'triggerAtMillis': scheduled.millisecondsSinceEpoch,
+            'prayerName': prayer,
+            'adhanKey': settings.selectedAdhanKey,
+            'customPath': settings.customAdhanPath,
+            'adhanEnabled': settings.adhanEnabled,
+          });
+        } catch (_) {
+          // Fallback to local notification if native channel unavailable
+          await _safeZonedSchedule(
+            id: id,
+            title: 'حان الآن وقت صلاة $prayer',
+            body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
+            scheduledDate: scheduled,
+            notificationDetails: _prayerNotificationDetails(settings),
+            scheduleMode: scheduleMode,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'prayer_adhan',
+          );
+        }
+      } else {
+        await _safeZonedSchedule(
+          id: id,
+          title: 'حان الآن وقت صلاة $prayer',
+          body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
+          scheduledDate: scheduled,
+          notificationDetails: _prayerNotificationDetails(settings),
+          scheduleMode: scheduleMode,
+          matchDateTimeComponents: DateTimeComponents.time,
+          payload: 'prayer_adhan',
+        );
+      }
+
+      // 2. 15 minutes BEFORE prayer
+      final preDt = dt.subtract(const Duration(minutes: 15));
+      final preScheduled = _nextInstanceOfTime(preDt.hour, preDt.minute);
       await _safeZonedSchedule(
-        id: id,
-        title: 'حان الآن وقت صلاة $prayer',
-        body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
-        scheduledDate: scheduled,
-        notificationDetails: _prayerNotificationDetails(settings),
+        id: preId,
+        title: 'اقتربت صلاة $prayer',
+        body: 'متبقي 15 دقيقة على أذان $prayer',
+        scheduledDate: preScheduled,
+        notificationDetails: _fastingNotificationDetails(),
         scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'prayer_adhan',
+      );
+
+      // 3. 15 minutes AFTER prayer (Iqama)
+      final iqamaDt = dt.add(const Duration(minutes: 15));
+      final iqamaScheduled = _nextInstanceOfTime(iqamaDt.hour, iqamaDt.minute);
+      await _safeZonedSchedule(
+        id: iqamaId,
+        title: 'حان الآن وقت إقامة صلاة $prayer',
+        body: 'أقم الصلاة • «الصلاة خير موضوع»',
+        scheduledDate: iqamaScheduled,
+        notificationDetails: _fastingNotificationDetails(),
+        scheduleMode: scheduleMode,
+        matchDateTimeComponents: DateTimeComponents.time,
       );
     }
   }

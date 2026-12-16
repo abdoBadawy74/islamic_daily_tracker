@@ -1,20 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
-import 'package:islamic_daily_tracker/data/models/worship_model.dart';
-import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_detail_screen.dart';
-import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/electronic_tasbih_screen.dart';
-import 'package:islamic_daily_tracker/features/azkar/providers/azkar_providers.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
-import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
 import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
-class QuranDhikrCategoryScreen extends ConsumerWidget {
+class QuranDhikrCategoryScreen extends StatelessWidget {
   const QuranDhikrCategoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('القرآن والذكر والدعاء'),
@@ -44,8 +38,6 @@ class QuranDhikrCategoryScreen extends ConsumerWidget {
                   w.category == 'azkar' ||
                   w.category == 'dua' ||
                   w.category == 'dhikr',
-              onOpenFeatureBuilder: (w) => () => _openWorshipFeature(context, ref, w),
-              openTooltipBuilder: (w) => 'فتح ${w.name}',
             ),
 
             const SizedBox(height: 12),
@@ -137,52 +129,6 @@ class QuranDhikrCategoryScreen extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-
-  Future<void> _openWorshipFeature(
-    BuildContext context,
-    WidgetRef ref,
-    WorshipModel worship,
-  ) async {
-    if (worship.category == 'quran') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const QuranScreen()),
-      );
-      return;
-    }
-
-    final categories = await ref.read(azkarCategoriesProvider.future);
-    if (!context.mounted) return;
-
-    String? targetCategoryName;
-    if (worship.name.contains('الصباح')) {
-      targetCategoryName = 'أذكار الصباح';
-    } else if (worship.name.contains('المساء')) {
-      targetCategoryName = 'أذكار المساء';
-    } else if (worship.name.contains('النوم')) {
-      targetCategoryName = 'أذكار النوم';
-    } else if (worship.category == 'dua' || worship.name.contains('الدعاء')) {
-      targetCategoryName = 'وِرْدُ السؤالات وجوامع الدعاء';
-    }
-
-    if (targetCategoryName != null) {
-      final match = categories
-          .where((c) => c.name == targetCategoryName)
-          .firstOrNull;
-      if (match != null) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => AzkarDetailScreen(category: match)),
-        );
-        return;
-      }
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const AzkarScreen()),
     );
   }
 }

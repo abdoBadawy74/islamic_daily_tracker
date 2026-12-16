@@ -29,6 +29,22 @@ class DailyWorshipCard extends ConsumerWidget {
     final isDone = record?.isGoalMet ?? false;
     final catColor = WorshipIcons.getCategoryColor(worship.category);
     final iconData = WorshipIcons.getIcon(worship.iconName);
+    final monthly = ref.watch(hijriMonthlyStatsProvider).value;
+    final stat = monthly?.byWorship[worship.id];
+
+    String? monthlyLabel;
+    if (monthly != null) {
+      if (worship.type == WorshipType.boolean_) {
+        final daysDone = stat?.completedDays ?? 0;
+        monthlyLabel =
+            'شهر ${monthly.monthName}: $daysDone / ${monthly.daysInMonth} يوم';
+      } else {
+        final dailyTarget = worship.target ?? 1;
+        final monthTarget = dailyTarget * monthly.daysInMonth;
+        final sum = stat?.sumValue ?? 0;
+        monthlyLabel = 'شهر ${monthly.monthName}: $sum / $monthTarget';
+      }
+    }
 
     return AppCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -52,13 +68,29 @@ class DailyWorshipCard extends ConsumerWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              worship.name,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: isDone ? AppColors.primaryDark : AppColors.textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  worship.name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isDone ? AppColors.primaryDark : AppColors.textPrimary,
+                  ),
+                ),
+                if (monthlyLabel != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    monthlyLabel,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.emerald,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           if (onOpenFeature != null) ...[
@@ -190,16 +222,20 @@ class DailyWorshipCard extends ConsumerWidget {
                 ),
               ),
               InkWell(
-                onTap: () => homeActions.incrementCounterWorship(
-                  worship,
-                  record,
-                  delta: step,
-                ),
+                onTap: current < target
+                    ? () => homeActions.incrementCounterWorship(
+                          worship,
+                          record,
+                          delta: step,
+                        )
+                    : null,
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
-                    color: isGoalMet ? AppColors.primary : AppColors.primaryLight,
+                    color: isGoalMet
+                        ? AppColors.primary.withValues(alpha: 0.45)
+                        : AppColors.primaryLight,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(

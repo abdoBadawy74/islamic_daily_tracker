@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/screens/book_chapters_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/electronic_tasbih_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/pdf_book_viewer_screen.dart';
 
@@ -11,7 +12,7 @@ class AzkarScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الأذكار'),
+        title: const Text('الأذكار والأدعية'),
         actions: [
           IconButton(
             icon: const Icon(Icons.fingerprint_rounded),
@@ -38,7 +39,7 @@ class AzkarScreen extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => PdfBookViewerScreen(book: book),
+                    builder: (_) => BookChaptersScreen(book: book),
                   ),
                 );
               },
@@ -47,12 +48,12 @@ class AzkarScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.gold.withValues(alpha: 0.14),
+                      color: AppColors.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
-                      Icons.picture_as_pdf_rounded,
-                      color: AppColors.goldDark,
+                      Icons.menu_book_rounded,
+                      color: AppColors.primary,
                       size: 26,
                     ),
                   ),

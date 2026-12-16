@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
-import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_tracker_widget.dart';
 import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class PrayerCategoryScreen extends StatelessWidget {
@@ -30,16 +29,9 @@ class PrayerCategoryScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. الفرائض الخمس
-            const PrayerTrackerWidget(),
-
-            const SizedBox(height: 8),
-
-            // 2. تكبيرة الإحرام - النوافل - صلاة الضحى - القيام - الوتر
             CategoryWorshipList(
               filter: (w) => w.category == 'prayer',
             ),
-
             const SizedBox(height: 24),
           ],
         ),

@@ -23,8 +23,10 @@ class AppConstants {
 
   // Default Worship Items - Organized across the 4 main categories
   static const List<Map<String, dynamic>> defaultWorships = [
-    // 1. الصلاة (الفرائض الخمس تُسجل في متتبع الصلوات)
+    // 1. الصلاة
     {'name': 'تكبيرة الإحرام', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 5},
+    {'name': 'الصف الأول', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 5},
+    {'name': 'الصلاة في جماعة', 'type': 'counter', 'category': 'prayer', 'icon': 'mosque', 'target': 5},
     {'name': 'النوافل', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 12},
     {'name': 'صلاة الضحى', 'type': 'boolean', 'category': 'prayer', 'icon': 'sun'},
     {'name': 'القيام', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
@@ -83,5 +85,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 8;
+  static const int dbVersion = 9;
 }

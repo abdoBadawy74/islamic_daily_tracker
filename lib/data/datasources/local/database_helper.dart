@@ -169,6 +169,9 @@ class DatabaseHelper {
         "UPDATE worships SET type = 'boolean', target = NULL WHERE name = 'التوبة'",
       );
     }
+    if (oldVersion < 9) {
+      await _reseedWorships(db);
+    }
   }
 
   Future<void> _onOpen(Database db) async {
@@ -190,13 +193,13 @@ class DatabaseHelper {
       await _reseedAzkar(db);
     }
 
-    // Check if worships need re-seeding (missing new category items like الشكر or صيام الاثنين or صيام الخميس or الوتر)
+    // Check if worships need re-seeding
     final needsWorshipReseed = Sqflite.firstIntValue(
       await db.rawQuery(
-        "SELECT COUNT(*) FROM worships WHERE name IN ('الشكر', 'صيام الاثنين', 'صيام الخميس', 'الوتر')",
+        "SELECT COUNT(*) FROM worships WHERE name IN ('الشكر', 'صيام الاثنين', 'صيام الخميس', 'الوتر', 'الصف الأول', 'الصلاة في جماعة')",
       ),
     ) ?? 0;
-    if (needsWorshipReseed < 4) {
+    if (needsWorshipReseed < 6) {
       await _reseedWorships(db);
     }
 

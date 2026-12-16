@@ -4,9 +4,8 @@ import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/home_screen.dart';
 import 'package:islamic_daily_tracker/features/notes/presentation/screens/notes_screen.dart';
-import 'package:islamic_daily_tracker/features/qibla/presentation/screens/qibla_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
-import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
+import 'package:islamic_daily_tracker/features/radio/presentation/screens/quran_radio_screen.dart';
 
 final bottomNavIndexProvider = StateProvider<int>((ref) => 0);
 
@@ -17,9 +16,8 @@ class MainShell extends ConsumerWidget {
     HomeScreen(),
     QuranScreen(),
     AzkarScreen(),
+    QuranRadioScreen(),
     NotesScreen(),
-    QiblaScreen(),
-    StatisticsScreen(),
   ];
 
   @override
@@ -61,22 +59,17 @@ class MainShell extends ConsumerWidget {
             BottomNavigationBarItem(
               icon: Icon(Icons.auto_stories_outlined),
               activeIcon: Icon(Icons.auto_stories_rounded),
-              label: 'الأذكار',
+              label: 'الأذكار والأدعية',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.radio_outlined),
+              activeIcon: Icon(Icons.radio_rounded),
+              label: 'الإذاعة',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.note_alt_outlined),
               activeIcon: Icon(Icons.note_alt_rounded),
               label: 'النوتة',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.explore_outlined),
-              activeIcon: Icon(Icons.explore_rounded),
-              label: 'القبلة',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.bar_chart_outlined),
-              activeIcon: Icon(Icons.bar_chart_rounded),
-              label: 'الإحصائيات',
             ),
           ],
         ),

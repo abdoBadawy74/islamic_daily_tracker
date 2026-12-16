@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
-import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/fasting_category_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/screens/other_worships_category_screen.dart';
@@ -19,11 +18,7 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final worships = ref.watch(activeWorshipsProvider).value ?? [];
     final records = ref.watch(dailyRecordsProvider).value ?? [];
-    final prayers = ref.watch(dailyPrayersProvider).value ?? [];
 
-    final prayerDone = prayers
-        .where((p) => p.state == PrayerState.onTime || p.state == PrayerState.late_)
-        .length;
     final prayerExtra = _countDone(worships, records, (w) => w.category == 'prayer');
     final quranDhikrCount = _countDone(
       worships,
@@ -89,11 +84,10 @@ class HomeScreen extends ConsumerWidget {
                   children: [
                     _MainCategoryCard(
                       title: 'الصلاة',
-                      subtitle: 'الفرائض والسنن والقيام',
+                      subtitle: 'الجماعة والصف الأول والسنن',
                       icon: Icons.mosque_rounded,
                       color: AppColors.primary,
-                      progressLabel:
-                          '${prayerDone + prayerExtra.$1} / ${5 + prayerExtra.$2}',
+                      progressLabel: '${prayerExtra.$1} / ${prayerExtra.$2}',
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
