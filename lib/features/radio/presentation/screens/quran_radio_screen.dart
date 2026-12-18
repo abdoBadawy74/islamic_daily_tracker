@@ -41,6 +41,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
   // Live Recording State
   bool _isRecording = false;
   bool _isRecordingPaused = false;
+  bool _stopHlsLoop = false;
   int _recordingSeconds = 0;
   Timer? _recordingTimer;
   StreamSubscription<List<int>>? _recordStreamSub;
@@ -64,6 +65,14 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
       subtitle: 'البث المباشر من المملكة العربية السعودية',
       streamUrl: 'https://stream.radiojar.com/0tpy1h0kxtzuv',
       color: AppColors.emerald,
+    ),
+    _RadioStation(
+      id: 'sunnah',
+      title: 'إذاعة السنة النبوية — السعودية',
+      subtitle: 'البث المباشر من المسجد النبوي الشريف • المدينة المنورة',
+      streamUrl:
+          'https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8',
+      color: AppColors.goldDark,
     ),
   ];
 
@@ -101,7 +110,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     final dir = await _recordingsDir();
     final files = dir
         .listSync()
-        .where((f) => f.path.endsWith('.mp3'))
+        .where((f) => f.path.endsWith('.mp3') || f.path.endsWith('.aac'))
         .toList()
       ..sort((a, b) => b.path.compareTo(a.path));
     if (!mounted) return;
@@ -160,27 +169,35 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     try {
       final dir = await _recordingsDir();
       final ts = DateTime.now().millisecondsSinceEpoch;
-      final prefix = station.id == 'cairo' ? 'القاهرة' : 'السعودية';
-      final filePath = '${dir.path}/إذاعة_${prefix}_$ts.mp3';
-
-      final client = HttpClient();
-      final req = await client
-          .getUrl(Uri.parse(station.streamUrl))
-          .timeout(const Duration(seconds: 10));
-      final resp = await req.close().timeout(const Duration(seconds: 10));
+      final prefix = station.id == 'cairo'
+          ? 'القاهرة'
+          : (station.id == 'saudi' ? 'السعودية' : 'السنة_النبوية');
+      final isHls = station.streamUrl.toLowerCase().contains('.m3u8');
+      final filePath = '${dir.path}/إذاعة_${prefix}_$ts.${isHls ? 'aac' : 'mp3'}';
 
       final sink = File(filePath).openWrite();
+      final client = HttpClient();
       _recordHttpClient = client;
       _recordSink = sink;
-      _recordStreamSub = resp.listen(
-        (chunk) {
-          if (!_isRecordingPaused) {
-            sink.add(chunk);
-          }
-        },
-        onError: (_) => _stopRecording(),
-        onDone: () => _stopRecording(),
-      );
+      _stopHlsLoop = false;
+
+      if (isHls) {
+        unawaited(_recordHlsAudioLoop(client, station.streamUrl, sink));
+      } else {
+        final req = await client
+            .getUrl(Uri.parse(station.streamUrl))
+            .timeout(const Duration(seconds: 10));
+        final resp = await req.close().timeout(const Duration(seconds: 10));
+        _recordStreamSub = resp.listen(
+          (chunk) {
+            if (!_isRecordingPaused) {
+              sink.add(chunk);
+            }
+          },
+          onError: (_) => _stopRecording(),
+          onDone: () => _stopRecording(),
+        );
+      }
 
       _recordingTimer?.cancel();
       setState(() {
@@ -204,12 +221,200 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     }
   }
 
+  Future<String> _httpGetText(HttpClient client, String url) async {
+    final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 10));
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    final bytes = await resp.fold<List<int>>([], (acc, b) => acc..addAll(b));
+    return String.fromCharCodes(bytes);
+  }
+
+  Future<List<int>> _httpGetBytes(HttpClient client, String url) async {
+    final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 10));
+    final resp = await req.close().timeout(const Duration(seconds: 10));
+    return resp.fold<List<int>>([], (acc, b) => acc..addAll(b));
+  }
+
+  /// Records pure AAC audio packets from an HLS (.m3u8) live stream without video.
+  Future<void> _recordHlsAudioLoop(
+    HttpClient client,
+    String masterUrl,
+    IOSink sink,
+  ) async {
+    try {
+      final masterText = await _httpGetText(client, masterUrl);
+      String mediaUrl = masterUrl;
+      final masterBase = Uri.parse(masterUrl);
+      final lines = masterText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+      if (masterText.contains('#EXT-X-STREAM-INF')) {
+        // Pick first (lowest bandwidth) variant to minimize data usage
+        for (int i = 0; i < lines.length; i++) {
+          if (lines[i].startsWith('#EXT-X-STREAM-INF') && i + 1 < lines.length) {
+            mediaUrl = masterBase.resolve(lines[i + 1]).toString();
+            break;
+          }
+        }
+      }
+
+      final mediaBase = Uri.parse(mediaUrl);
+      final seenSegments = <String>{};
+      int? audioPid;
+      bool firstPoll = true;
+
+      while (!_stopHlsLoop && mounted) {
+        final playlistText = await _httpGetText(client, mediaUrl);
+        final segLines = playlistText
+            .split('\n')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty && !l.startsWith('#'))
+            .toList();
+
+        // On first poll, skip older segments and start from the latest live segment
+        final toProcess = firstPoll && segLines.isNotEmpty
+            ? <String>[segLines.last]
+            : segLines;
+        firstPoll = false;
+
+        for (final seg in toProcess) {
+          if (_stopHlsLoop) break;
+          if (!seenSegments.add(seg)) continue;
+          if (_isRecordingPaused) continue;
+
+          final segUrl = mediaBase.resolve(seg).toString();
+          final tsBytes = await _httpGetBytes(client, segUrl);
+          if (_isRecordingPaused || _stopHlsLoop) continue;
+
+          audioPid ??= _detectMpegTsAudioPid(tsBytes);
+          if (audioPid != null) {
+            final aacBytes = _extractAacFromMpegTs(tsBytes, audioPid);
+            if (aacBytes.isNotEmpty) {
+              sink.add(aacBytes);
+            }
+          }
+        }
+
+        if (seenSegments.length > 60) {
+          seenSegments.remove(seenSegments.first);
+        }
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+    } catch (_) {
+      if (!_stopHlsLoop) {
+        await _stopRecording();
+      }
+    }
+  }
+
+  /// Parses MPEG-TS PAT/PMT tables to find the AAC audio elementary stream PID.
+  int? _detectMpegTsAudioPid(List<int> ts) {
+    int? pmtPid;
+    for (int off = 0; off + 188 <= ts.length; off += 188) {
+      if (ts[off] != 0x47) continue;
+      final pid = ((ts[off + 1] & 0x1F) << 8) | ts[off + 2];
+      final pusi = (ts[off + 1] & 0x40) != 0;
+      if (!pusi) continue;
+      final afc = (ts[off + 3] >> 4) & 0x03;
+      int idx = off + 4;
+      if (afc == 2 || afc == 3) {
+        idx += 1 + ts[idx];
+      }
+      if (idx >= off + 188) continue;
+      final pointer = ts[idx];
+      idx += 1 + pointer;
+      if (idx + 3 >= off + 188) continue;
+
+      if (pid == 0 && ts[idx] == 0x00) {
+        // PAT
+        final sectionLen = ((ts[idx + 1] & 0x0F) << 8) | ts[idx + 2];
+        int p = idx + 8;
+        final end = idx + 3 + sectionLen - 4;
+        while (p + 4 <= end && p + 4 <= off + 188) {
+          final progNum = (ts[p] << 8) | ts[p + 1];
+          final mappedPid = ((ts[p + 2] & 0x1F) << 8) | ts[p + 3];
+          if (progNum != 0) {
+            pmtPid = mappedPid;
+            break;
+          }
+          p += 4;
+        }
+      } else if (pmtPid != null && pid == pmtPid && ts[idx] == 0x02) {
+        // PMT
+        final sectionLen = ((ts[idx + 1] & 0x0F) << 8) | ts[idx + 2];
+        final progInfoLen = ((ts[idx + 10] & 0x0F) << 8) | ts[idx + 11];
+        int p = idx + 12 + progInfoLen;
+        final end = idx + 3 + sectionLen - 4;
+        while (p + 5 <= end && p + 5 <= off + 188) {
+          final streamType = ts[p];
+          final esPid = ((ts[p + 1] & 0x1F) << 8) | ts[p + 2];
+          final esInfoLen = ((ts[p + 3] & 0x0F) << 8) | ts[p + 4];
+          // 0x0F = ADTS AAC, 0x11 = LATM AAC, 0x03/0x04 = MP3
+          if (streamType == 0x0F || streamType == 0x11 || streamType == 0x03 || streamType == 0x04) {
+            return esPid;
+          }
+          p += 5 + esInfoLen;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Extracts raw ADTS AAC PES payload bytes for the given audio PID.
+  List<int> _extractAacFromMpegTs(List<int> ts, int audioPid) {
+    final out = <int>[];
+    bool inPes = false;
+    int pesHeaderSkip = 0;
+
+    for (int off = 0; off + 188 <= ts.length; off += 188) {
+      if (ts[off] != 0x47) continue;
+      final pid = ((ts[off + 1] & 0x1F) << 8) | ts[off + 2];
+      if (pid != audioPid) continue;
+      final pusi = (ts[off + 1] & 0x40) != 0;
+      final afc = (ts[off + 3] >> 4) & 0x03;
+      if (afc == 0 || afc == 2) continue;
+
+      int idx = off + 4;
+      if (afc == 3) {
+        idx += 1 + ts[idx];
+      }
+      if (idx >= off + 188) continue;
+
+      if (pusi) {
+        // New PES header: 00 00 01 <stream_id> <len_hi> <len_lo> <flags1> <flags2> <hdr_len>
+        if (idx + 9 <= off + 188 &&
+            ts[idx] == 0x00 &&
+            ts[idx + 1] == 0x00 &&
+            ts[idx + 2] == 0x01) {
+          final hdrDataLen = ts[idx + 8];
+          idx += 9 + hdrDataLen;
+          inPes = true;
+          if (idx > off + 188) {
+            pesHeaderSkip = idx - (off + 188);
+            continue;
+          }
+          pesHeaderSkip = 0;
+        }
+      } else if (pesHeaderSkip > 0) {
+        idx += pesHeaderSkip;
+        if (idx > off + 188) {
+          pesHeaderSkip = idx - (off + 188);
+          continue;
+        }
+        pesHeaderSkip = 0;
+      }
+
+      if (inPes && idx < off + 188) {
+        out.addAll(ts.sublist(idx, off + 188));
+      }
+    }
+    return out;
+  }
+
   void _togglePauseRecording() {
     if (!_isRecording) return;
     setState(() => _isRecordingPaused = !_isRecordingPaused);
   }
 
   Future<void> _stopRecording() async {
+    _stopHlsLoop = true;
     _recordingTimer?.cancel();
     _recordingTimer = null;
     await _recordStreamSub?.cancel();
@@ -274,6 +479,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
 
   @override
   void dispose() {
+    _stopHlsLoop = true;
     _recordingTimer?.cancel();
     _recordStreamSub?.cancel();
     _recordSink?.close();
@@ -325,7 +531,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'استمع وسجّل تلاوات عطرة من القاهرة والسعودية',
+                        'استمع وسجّل من القاهرة والسعودية والسنة النبوية',
                         style: TextStyle(
                           color: AppColors.goldLight,
                           fontSize: 12,
@@ -553,7 +759,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
                     ),
                     Expanded(
                       child: Text(
-                        name.replaceAll('.mp3', ''),
+                        name.replaceAll('.mp3', '').replaceAll('.aac', ''),
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,

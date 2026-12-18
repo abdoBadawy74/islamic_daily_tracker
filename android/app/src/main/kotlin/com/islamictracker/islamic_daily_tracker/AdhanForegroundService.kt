@@ -68,7 +68,19 @@ class AdhanForegroundService : Service() {
         when (mode) {
             "pre_prayer" -> {
                 if (adhanEnabled) {
-                    speakArabicPhrase("اقتربت صلاة $prayerName")
+                    val preKey = when (prayerName) {
+                        "الفجر" -> "pre_fajr"
+                        "الظهر" -> "pre_dhuhr"
+                        "العصر" -> "pre_asr"
+                        "المغرب" -> "pre_maghrib"
+                        "العشاء" -> "pre_isha"
+                        else -> ""
+                    }
+                    if (preKey.isNotEmpty()) {
+                        playRawOrCustom(preKey, "")
+                    } else {
+                        speakArabicPhrase("اقتربت صلاة $prayerName")
+                    }
                     registerVolumeButtonObserver()
                 } else {
                     Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
@@ -266,6 +278,11 @@ class AdhanForegroundService : Service() {
                     "adhan_afasy" -> R.raw.adhan_afasy
                     "adhan_hamathani" -> R.raw.adhan_hamathani
                     "iqama_hosary" -> R.raw.iqama_hosary
+                    "pre_fajr" -> R.raw.pre_fajr
+                    "pre_dhuhr" -> R.raw.pre_dhuhr
+                    "pre_asr" -> R.raw.pre_asr
+                    "pre_maghrib" -> R.raw.pre_maghrib
+                    "pre_isha" -> R.raw.pre_isha
                     else -> R.raw.adhan_qatami
                 }
                 val uri = Uri.parse("android.resource://$packageName/$resId")

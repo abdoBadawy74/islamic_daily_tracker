@@ -32,7 +32,7 @@ class AyahModel {
 
     return AyahModel(
       number: json['number'] as int,
-      text: (json['text'] as String).trim(),
+      text: (json['text'] as String).replaceAll('\uFEFF', '').trim(),
       numberInSurah: json['numberInSurah'] as int,
       juz: json['juz'] as int? ?? 1,
       manzil: json['manzil'] as int? ?? 1,
@@ -95,6 +95,59 @@ class MushafAyahItem {
     required this.surahNumber,
     required this.surahName,
   });
+
+  String get cleanSurahName =>
+      surahName.replaceFirst(RegExp(r'^سُورَةُ\s+'), '').trim();
+}
+
+class JuzStartInfo {
+  final int juz;
+  final int page;
+  final int surahNumber;
+  final String surahName;
+  final int ayahNumber;
+
+  const JuzStartInfo({
+    required this.juz,
+    required this.page,
+    required this.surahNumber,
+    required this.surahName,
+    required this.ayahNumber,
+  });
+}
+
+class HizbStartInfo {
+  final int hizb;
+  final int page;
+  final int surahNumber;
+  final String surahName;
+  final int ayahNumber;
+
+  const HizbStartInfo({
+    required this.hizb,
+    required this.page,
+    required this.surahNumber,
+    required this.surahName,
+    required this.ayahNumber,
+  });
+}
+
+class QuranSearchResult {
+  final int surahNumber;
+  final String surahName;
+  final int ayahNumber;
+  final int page;
+  final int juz;
+  final String text;
+
+  const QuranSearchResult({
+    required this.surahNumber,
+    required this.surahName,
+    required this.ayahNumber,
+    required this.page,
+    required this.juz,
+    required this.text,
+  });
 }
 
 class QuranRepository {
@@ -104,7 +157,26 @@ class QuranRepository {
 
   Map<int, SurahFullModel>? _surahsCache;
   Map<int, List<MushafAyahItem>>? _pagesMap;
+  List<JuzStartInfo>? _juzStarts;
+  List<HizbStartInfo>? _hizbStarts;
+  List<({QuranSearchResult item, String normalized})>? _searchIndex;
   bool _isLoading = false;
+
+  static String normalizeArabic(String input) {
+    return input
+        .replaceAll('\uFEFF', '')
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]'), '')
+        .replaceAll('ٱ', 'ا')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ؤ', 'و')
+        .replaceAll('ئ', 'ي')
+        .replaceAll('ة', 'ه')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
 
   Future<void> _loadQuranData() async {
     if (_surahsCache != null) return;
@@ -123,11 +195,16 @@ class QuranRepository {
 
       final cache = <int, SurahFullModel>{};
       final pages = <int, List<MushafAyahItem>>{};
+      final juzMap = <int, JuzStartInfo>{};
+      final hizbMap = <int, HizbStartInfo>{};
+      final searchIdx = <({QuranSearchResult item, String normalized})>[];
 
       for (final s in surahsList) {
         final surahMap = s as Map<String, dynamic>;
         final num = surahMap['number'] as int;
-        final name = surahMap['name'] as String;
+        final name = (surahMap['name'] as String)
+            .replaceFirst(RegExp(r'^سُورَةُ\s+'), '')
+            .trim();
         final ayahs = (surahMap['ayahs'] as List<dynamic>)
             .map((a) => AyahModel.fromJson(a as Map<String, dynamic>))
             .toList();
@@ -148,10 +225,47 @@ class QuranRepository {
               surahName: name,
             ),
           );
+          juzMap.putIfAbsent(
+            ayah.juz,
+            () => JuzStartInfo(
+              juz: ayah.juz,
+              page: ayah.page,
+              surahNumber: num,
+              surahName: name,
+              ayahNumber: ayah.numberInSurah,
+            ),
+          );
+          final hizb = ((ayah.hizbQuarter - 1) ~/ 4) + 1;
+          hizbMap.putIfAbsent(
+            hizb,
+            () => HizbStartInfo(
+              hizb: hizb,
+              page: ayah.page,
+              surahNumber: num,
+              surahName: name,
+              ayahNumber: ayah.numberInSurah,
+            ),
+          );
+          final display = ayah.getUthmaniTextForSurah(num);
+          searchIdx.add((
+            item: QuranSearchResult(
+              surahNumber: num,
+              surahName: name,
+              ayahNumber: ayah.numberInSurah,
+              page: ayah.page,
+              juz: ayah.juz,
+              text: display,
+            ),
+            normalized: normalizeArabic(display),
+          ));
         }
       }
       _surahsCache = cache;
       _pagesMap = pages;
+      _juzStarts = juzMap.values.toList()..sort((a, b) => a.juz.compareTo(b.juz));
+      _hizbStarts = hizbMap.values.toList()
+        ..sort((a, b) => a.hizb.compareTo(b.hizb));
+      _searchIndex = searchIdx;
     } finally {
       _isLoading = false;
     }
@@ -179,5 +293,30 @@ class QuranRepository {
   Future<List<MushafAyahItem>> getPageAyahs(int pageNumber) async {
     final pages = await getAllPages();
     return pages[pageNumber] ?? [];
+  }
+
+  Future<List<JuzStartInfo>> getJuzStarts() async {
+    await _loadQuranData();
+    return _juzStarts ?? [];
+  }
+
+  Future<List<HizbStartInfo>> getHizbStarts() async {
+    await _loadQuranData();
+    return _hizbStarts ?? [];
+  }
+
+  Future<List<QuranSearchResult>> searchAyahs(String query, {int limit = 80}) async {
+    final q = normalizeArabic(query);
+    if (q.length < 2) return [];
+    await _loadQuranData();
+    final idx = _searchIndex ?? [];
+    final results = <QuranSearchResult>[];
+    for (final entry in idx) {
+      if (entry.normalized.contains(q)) {
+        results.add(entry.item);
+        if (results.length >= limit) break;
+      }
+    }
+    return results;
   }
 }

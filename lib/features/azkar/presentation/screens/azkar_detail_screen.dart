@@ -238,34 +238,37 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                           ),
                           const SizedBox(height: 12),
 
-                          // Pinned Interactive Counter Widget (Auto-advances on completion)
-                          DhikrCounterWidget(
-                            item: item,
-                            onIncrement: () async {
-                              final willComplete =
-                                  item.currentCount + 1 >= item.repetitions;
-                              await actions.incrementDhikr(
-                                item,
-                                widget.category.id,
-                              );
-                              if (willComplete &&
-                                  index < items.length - 1 &&
-                                  mounted) {
-                                await Future.delayed(
-                                  const Duration(milliseconds: 220),
+                          // Pinned Counter Widget (hidden/replaced for Awrad Ahl Sunnah — no finger tap icon)
+                          if (widget.category.name.startsWith('وِرْدُ'))
+                            _buildAwradActionBar(item, actions, index, items.length)
+                          else
+                            DhikrCounterWidget(
+                              item: item,
+                              onIncrement: () async {
+                                final willComplete =
+                                    item.currentCount + 1 >= item.repetitions;
+                                await actions.incrementDhikr(
+                                  item,
+                                  widget.category.id,
                                 );
-                                if (mounted && _pageController.hasClients) {
-                                  _pageController.nextPage(
-                                    duration: const Duration(milliseconds: 300),
-                                    curve: Curves.easeOutCubic,
+                                if (willComplete &&
+                                    index < items.length - 1 &&
+                                    mounted) {
+                                  await Future.delayed(
+                                    const Duration(milliseconds: 220),
                                   );
+                                  if (mounted && _pageController.hasClients) {
+                                    _pageController.nextPage(
+                                      duration: const Duration(milliseconds: 300),
+                                      curve: Curves.easeOutCubic,
+                                    );
+                                  }
                                 }
-                              }
-                            },
-                            onReset: () {
-                              actions.resetDhikr(item, widget.category.id);
-                            },
-                          ),
+                              },
+                              onReset: () {
+                                actions.resetDhikr(item, widget.category.id);
+                              },
+                            ),
                         ],
                       ),
                     );
@@ -390,6 +393,98 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _buildAwradActionBar(
+    AzkarItem item,
+    AzkarActions actions,
+    int index,
+    int totalItems,
+  ) {
+    final isDone = item.isCompleted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDone
+              ? AppColors.emerald.withValues(alpha: 0.45)
+              : AppColors.beigeDark,
+        ),
+      ),
+      child: Row(
+        children: [
+          if (isDone)
+            const Row(
+              children: [
+                Icon(Icons.check_circle_rounded,
+                    color: AppColors.emerald, size: 20),
+                SizedBox(width: 6),
+                Text(
+                  'مكتمل',
+                  style: TextStyle(
+                    color: AppColors.emerald,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            )
+          else
+            Expanded(
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: Icon(
+                  item.repetitions > 1
+                      ? Icons.add_circle_outline_rounded
+                      : Icons.check_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                label: Text(
+                  item.repetitions > 1
+                      ? 'تسجيل قراءة (${item.currentCount} / ${item.repetitions})'
+                      : 'تمت القراءة',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                onPressed: () async {
+                  final willComplete =
+                      item.currentCount + 1 >= item.repetitions;
+                  await actions.incrementDhikr(item, widget.category.id);
+                  if (willComplete && index < totalItems - 1 && mounted) {
+                    await Future.delayed(const Duration(milliseconds: 220));
+                    if (mounted && _pageController.hasClients) {
+                      _pageController.nextPage(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  }
+                },
+              ),
+            ),
+          if (isDone) const Spacer(),
+          const SizedBox(width: 8),
+          if (item.repetitions > 1 || isDone)
+            IconButton(
+              onPressed: () => actions.resetDhikr(item, widget.category.id),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              tooltip: 'إعادة التصفير',
+            ),
+        ],
+      ),
     );
   }
 

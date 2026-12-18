@@ -65,3 +65,9 @@ flutter:
     - assets/data/
     - assets/books/
     - assets/audio/
+    - assets/fonts/
+
+  fonts:
+    - family: UthmanicHafs
+      fonts:
+        - asset: assets/fonts/UthmanicHafs.ttf

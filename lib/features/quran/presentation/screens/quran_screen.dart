@@ -2,12 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
+import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/surah_detail_screen.dart';
+import 'package:islamic_daily_tracker/features/quran/presentation/widgets/mushaf_sheets.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/widgets/quran_progress_card.dart';
 import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.dart';
 
 class QuranScreen extends ConsumerWidget {
   const QuranScreen({super.key});
+
+  void _openPage(
+    BuildContext context,
+    int page, {
+    bool openGharib = false,
+  }) {
+    final surah = QuranData.surahs.lastWhere(
+      (s) => s.startPage <= page,
+      orElse: () => QuranData.surahs.first,
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SurahDetailScreen(
+          surah: surah,
+          initialPage: page,
+          openGharibOnLoad: openGharib,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -15,14 +38,112 @@ class QuranScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('القرآن الكريم'),
+        title: const Text('مصحف المدينة المنورة'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search_rounded),
+            tooltip: 'بحث في آيات القرآن',
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => MushafSearchSheet(
+                  onSelectResult: (r) => _openPage(context, r.page),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.bookmarks_outlined),
+            tooltip: 'العلامات المرجعية',
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                builder: (_) => MushafBookmarksSheet(
+                  onSelectPage: (p) => _openPage(context, p),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
           // Quran Daily Progress Card
           const QuranProgressCard(),
 
-          // Search Field
+          // Quick Mushaf Tools Strip
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Row(
+              children: [
+                _QuickToolChip(
+                  icon: Icons.layers_outlined,
+                  label: 'الأجزاء',
+                  color: AppColors.primary,
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => MushafIndexSheet(
+                        currentPage: 1,
+                        initialTab: 1,
+                        onSelectPage: (p) => _openPage(context, p),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 8),
+                _QuickToolChip(
+                  icon: Icons.auto_stories_outlined,
+                  label: 'غريب القرآن',
+                  color: AppColors.goldDark,
+                  onTap: () => _openPage(context, 1, openGharib: true),
+                ),
+                const SizedBox(width: 8),
+                _QuickToolChip(
+                  icon: Icons.search_rounded,
+                  label: 'بحث بالآية',
+                  color: AppColors.emerald,
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => MushafSearchSheet(
+                        onSelectResult: (r) => _openPage(context, r.page),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 8),
+                _QuickToolChip(
+                  icon: Icons.bookmarks_outlined,
+                  label: 'العلامات',
+                  color: const Color(0xFF7B4A12),
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(20)),
+                      ),
+                      builder: (_) => MushafBookmarksSheet(
+                        onSelectPage: (p) => _openPage(context, p),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Search Field for Surah
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: TextField(
@@ -37,7 +158,8 @@ class QuranScreen extends ConsumerWidget {
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               ),
               onChanged: (val) {
                 ref.read(surahSearchQueryProvider.notifier).state = val;
@@ -47,21 +169,24 @@ class QuranScreen extends ConsumerWidget {
 
           // Surahs List Header
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'سور القرآن الكريم',
+                  'سور القرآن الكريم — برواية حفص عن عاصم',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
                 ),
                 Text(
-                  '${surahs.length} سورة',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+                  '${toArabicDigits(surahs.length)} سورة',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textLight,
+                  ),
                 ),
               ],
             ),
@@ -75,8 +200,10 @@ class QuranScreen extends ConsumerWidget {
               itemBuilder: (context, index) {
                 final s = surahs[index];
                 return AppCard(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   onTap: () {
                     Navigator.push(
                       context,
@@ -87,10 +214,9 @@ class QuranScreen extends ConsumerWidget {
                   },
                   child: Row(
                     children: [
-                      // Surah Number
                       Container(
-                        width: 36,
-                        height: 36,
+                        width: 38,
+                        height: 38,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -98,32 +224,31 @@ class QuranScreen extends ConsumerWidget {
                           border: Border.all(color: AppColors.gold, width: 1.2),
                         ),
                         child: Text(
-                          '${s.number}',
+                          toArabicDigits(s.number),
                           style: const TextStyle(
+                            fontFamily: 'UthmanicHafs',
                             fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                            fontSize: 14,
                             color: AppColors.primaryDark,
                           ),
                         ),
                       ),
                       const SizedBox(width: 14),
-
-                      // Arabic and English Name
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'سورة ${s.nameArabic}',
+                              'سُورَةُ ${s.nameArabic}',
                               style: const TextStyle(
-                                fontSize: 16,
+                                fontFamily: 'UthmanicHafs',
+                                fontSize: 19,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
-                              '${s.nameEnglish} • ${s.revelationTypeArabic} • ${s.ayahCount} آية',
+                              '${s.revelationTypeArabic} • ${toArabicDigits(s.ayahCount)} آية',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.textSecondary,
@@ -132,21 +257,23 @@ class QuranScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-
-                      // Page indicator & Chevron
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            'صفحة ${s.startPage}',
+                            'صفحة ${toArabicDigits(s.startPage)}',
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               color: AppColors.goldDark,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Icon(Icons.chevron_left, color: AppColors.textLight, size: 20),
+                          const Icon(
+                            Icons.chevron_left,
+                            color: AppColors.textLight,
+                            size: 20,
+                          ),
                         ],
                       ),
                     ],
@@ -156,6 +283,54 @@ class QuranScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickToolChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickToolChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 19),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

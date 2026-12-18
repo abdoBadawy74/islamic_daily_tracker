@@ -29,6 +29,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _hasUnsavedChanges = false;
   String _selectedAdhanKey = 'adhan_qatami';
   bool _adhanEnabled = true;
+  String? _previewLoadingKey;
 
   @override
   void dispose() {
@@ -555,15 +556,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                                 : AppColors.textSecondary,
                                           ),
                                         ),
-                                        trailing: IconButton(
-                                          icon: const Icon(
-                                            Icons.play_circle_outline,
-                                            color: AppColors.primary,
-                                          ),
-                                          tooltip: 'استماع قبل التحميل',
-                                          onPressed: () => NotificationService()
-                                              .playAdhanUrl(item.url),
-                                        ),
+                                        trailing: _previewLoadingKey == item.key
+                                            ? const SizedBox(
+                                                width: 40,
+                                                height: 40,
+                                                child: Center(
+                                                  child: SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : IconButton(
+                                                icon: const Icon(
+                                                  Icons.play_circle_outline,
+                                                  color: AppColors.primary,
+                                                ),
+                                                tooltip: 'استماع قبل التحميل',
+                                                onPressed: () async {
+                                                  setState(() =>
+                                                      _previewLoadingKey =
+                                                          item.key);
+                                                  final ok =
+                                                      await NotificationService()
+                                                          .playAdhanUrl(
+                                                              item.url);
+                                                  if (!mounted) return;
+                                                  setState(() =>
+                                                      _previewLoadingKey =
+                                                          null);
+                                                  if (!ok) {
+                                                    ScaffoldMessenger.of(
+                                                            this.context)
+                                                        .showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          'تعذر تشغيل المعاينة، تأكد من اتصال الإنترنت',
+                                                        ),
+                                                        backgroundColor:
+                                                            AppColors.error,
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                              ),
                                       ),
                                   if (isPhoneCustomAdhan)
                                     RadioListTile<String>(

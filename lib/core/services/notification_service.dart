@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:audioplayers/audioplayers.dart';
+import 'package:audioplayers/audioplayers.dart' as ap;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -9,6 +9,7 @@ import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
+import 'package:just_audio/just_audio.dart' as ja;
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -19,7 +20,8 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
-  final AudioPlayer _adhanPlayer = AudioPlayer();
+  final ap.AudioPlayer _adhanPlayer = ap.AudioPlayer();
+  final ja.AudioPlayer _previewPlayer = ja.AudioPlayer();
   static const MethodChannel _adhanChannel =
       MethodChannel('com.islamictracker/adhan_alarm');
   bool _initialized = false;
@@ -72,13 +74,13 @@ class NotificationService {
 
     try {
       await _adhanPlayer.setAudioContext(
-        AudioContext(
-          android: const AudioContextAndroid(
-            isSpeakerphoneOn: true,
+        ap.AudioContext(
+          android: const ap.AudioContextAndroid(
+            isSpeakerphoneOn: false,
             stayAwake: true,
-            contentType: AndroidContentType.sonification,
-            usageType: AndroidUsageType.alarm,
-            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+            contentType: ap.AndroidContentType.music,
+            usageType: ap.AndroidUsageType.media,
+            audioFocus: ap.AndroidAudioFocus.gainTransient,
           ),
         ),
       );
@@ -318,28 +320,56 @@ class NotificationService {
   }
 
   Future<void> playBuiltInAdhan(String key) async {
-    await _adhanPlayer.stop();
-    await _adhanPlayer.play(AssetSource('audio/$key.mp3'));
+    await stopAdhanPreview();
+    await _adhanPlayer.play(ap.AssetSource('audio/$key.mp3'));
   }
 
-  Future<void> playDefaultIqama() async {
-    await _adhanPlayer.stop();
-    await _adhanPlayer.play(AssetSource('audio/iqama_hosary.mp3'));
+  Future<bool> playDefaultIqama() async {
+    await stopAdhanPreview();
+    try {
+      await _previewPlayer.setAsset('assets/audio/iqama_hosary.mp3');
+      await _previewPlayer.play();
+      return true;
+    } catch (_) {
+      try {
+        await _adhanPlayer.play(ap.AssetSource('audio/iqama_hosary.mp3'));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
-  Future<void> playAdhanUrl(String url) async {
-    await _adhanPlayer.stop();
-    await _adhanPlayer.play(UrlSource(url));
+  /// Streams an online Adhan URL for preview before downloading (handles redirects via just_audio).
+  Future<bool> playAdhanUrl(String url) async {
+    await stopAdhanPreview();
+    try {
+      await _previewPlayer.setUrl(url).timeout(const Duration(seconds: 20));
+      await _previewPlayer.play();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> playCustomAdhanFile(String filePath) async {
     if (filePath.isEmpty || !File(filePath).existsSync()) return;
-    await _adhanPlayer.stop();
-    await _adhanPlayer.play(DeviceFileSource(filePath));
+    await stopAdhanPreview();
+    try {
+      await _previewPlayer.setFilePath(filePath);
+      await _previewPlayer.play();
+    } catch (_) {
+      await _adhanPlayer.play(ap.DeviceFileSource(filePath));
+    }
   }
 
   Future<void> stopAdhanPreview() async {
-    await _adhanPlayer.stop();
+    try {
+      await _adhanPlayer.stop();
+    } catch (_) {}
+    try {
+      await _previewPlayer.stop();
+    } catch (_) {}
   }
 
   Future<void> _syncPrayerNotifications(
