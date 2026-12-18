@@ -322,6 +322,16 @@ class NotificationService {
     await _adhanPlayer.play(AssetSource('audio/$key.mp3'));
   }
 
+  Future<void> playDefaultIqama() async {
+    await _adhanPlayer.stop();
+    await _adhanPlayer.play(AssetSource('audio/iqama_hosary.mp3'));
+  }
+
+  Future<void> playAdhanUrl(String url) async {
+    await _adhanPlayer.stop();
+    await _adhanPlayer.play(UrlSource(url));
+  }
+
   Future<void> playCustomAdhanFile(String filePath) async {
     if (filePath.isEmpty || !File(filePath).existsSync()) return;
     await _adhanPlayer.stop();

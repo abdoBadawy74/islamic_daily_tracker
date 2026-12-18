@@ -79,7 +79,7 @@ class AdhanForegroundService : Service() {
                     if (customIqamaPath.isNotEmpty() && File(customIqamaPath).exists()) {
                         playRawOrCustom("custom", customIqamaPath)
                     } else {
-                        speakArabicPhrase("قد قامت الصلاة، قد قامت الصلاة")
+                        playRawOrCustom("iqama_hosary", "")
                     }
                     registerVolumeButtonObserver()
                 } else {
@@ -173,6 +173,33 @@ class AdhanForegroundService : Service() {
                         playFallbackChime()
                         return@TextToSpeech
                     }
+                    // Prefer a male Arabic voice if available on the device TTS engine
+                    val arabicVoices = tts?.voices
+                        ?.filter { it.locale.language == "ar" }
+                        ?: emptyList()
+                    fun isMaleVoice(name: String): Boolean {
+                        val n = name.lowercase(Locale.ROOT)
+                        if (n.contains("female")) return false
+                        return n.contains("male") ||
+                            n.contains("-arc-") ||
+                            n.contains("-ard-") ||
+                            n.contains("-are-") ||
+                            n.contains("-arm-") ||
+                            n.contains("_m_")
+                    }
+                    val maleVoice = arabicVoices.firstOrNull {
+                        !it.isNetworkConnectionRequired && isMaleVoice(it.name)
+                    } ?: arabicVoices.firstOrNull { isMaleVoice(it.name) }
+
+                    if (maleVoice != null) {
+                        tts?.voice = maleVoice
+                        tts?.setPitch(0.95f)
+                    } else {
+                        tts?.setPitch(0.80f)
+                    }
+                    // Slow, calm tone for pre-prayer alerts
+                    tts?.setSpeechRate(0.70f)
+
                     tts?.setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -238,6 +265,7 @@ class AdhanForegroundService : Service() {
                 val resId = when (key) {
                     "adhan_afasy" -> R.raw.adhan_afasy
                     "adhan_hamathani" -> R.raw.adhan_hamathani
+                    "iqama_hosary" -> R.raw.iqama_hosary
                     else -> R.raw.adhan_qatami
                 }
                 val uri = Uri.parse("android.resource://$packageName/$resId")

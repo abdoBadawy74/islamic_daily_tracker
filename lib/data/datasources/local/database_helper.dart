@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/data/datasources/local/authentic_azkar_data.dart';
+import 'package:islamic_daily_tracker/data/datasources/local/awrad_ahl_sunnah_data.dart';
 import 'package:uuid/uuid.dart';
 
 class DatabaseHelper {
@@ -190,8 +191,17 @@ class DatabaseHelper {
         "SELECT COUNT(*) FROM azkar_items WHERE category_id IN (SELECT id FROM azkar_categories WHERE name LIKE '%الثناء%')",
       ),
     ) ?? 0;
-    // If the database has fewer than 50 items or contains old unspaced text or has tawfeeq or missing expanded Awrad, re-seed
-    if (count < 50 || oldTextSample.isNotEmpty || hasTawfeeq > 0 || thanaaCount < 10) {
+    final hasAwradSabahMasaa = Sqflite.firstIntValue(
+      await db.rawQuery(
+        "SELECT COUNT(*) FROM azkar_categories WHERE name = 'وِرْدُ الصباح والمساء'",
+      ),
+    ) ?? 0;
+    // If the database has fewer than 50 items or contains old unspaced text or has tawfeeq or missing complete Awrad, re-seed
+    if (count < 50 ||
+        oldTextSample.isNotEmpty ||
+        hasTawfeeq > 0 ||
+        thanaaCount < 25 ||
+        hasAwradSabahMasaa == 0) {
       await _reseedAzkar(db);
     }
 
@@ -433,28 +443,28 @@ class DatabaseHelper {
     }
 
     // 8. وِرْدُ الثناء والتمجيد لله تعالى
-    await insertAhlSunnahWard('وِرْدُ الثناء والتمجيد', 'hands', AuthenticAzkarData.thanaa);
+    await insertAhlSunnahWard('وِرْدُ الثناء والتمجيد', 'hands', AwradAhlSunnahData.thanaa);
 
-    // 9. وِرْدُ الاستعاذات والتحصين
-    await insertAhlSunnahWard('وِرْدُ الاستعاذات والتحصين', 'secret', AuthenticAzkarData.istiaatha);
+    // 9. وِرْدُ الصلاة على النبي ﷺ
+    await insertAhlSunnahWard('وِرْدُ الصلاة على النبي ﷺ', 'heart', AwradAhlSunnahData.salawat);
 
-    // 10. وِرْدُ الصلاة على النبي ﷺ
-    await insertAhlSunnahWard('وِرْدُ الصلاة على النبي ﷺ', 'heart', AuthenticAzkarData.salawat);
+    // 10. وِرْدُ الاستغفار
+    await insertAhlSunnahWard('وِرْدُ الاستغفار', 'dhikr', AwradAhlSunnahData.istighfar);
 
-    // 11. وِرْدُ الاستغفار والتوبة
-    await insertAhlSunnahWard('وِرْدُ الاستغفار والتوبة', 'dhikr', AuthenticAzkarData.istighfar);
+    // 11. وِرْدُ السؤالات
+    await insertAhlSunnahWard('وِرْدُ السؤالات', 'dua', AwradAhlSunnahData.sualat);
 
-    // 12. وِرْدُ السؤالات وجوامع الدعاء
-    await insertAhlSunnahWard('وِرْدُ السؤالات وجوامع الدعاء', 'dua', AuthenticAzkarData.sualat);
+    // 12. وِرْدُ الاستعاذات
+    await insertAhlSunnahWard('وِرْدُ الاستعاذات', 'secret', AwradAhlSunnahData.istiaatha);
 
-    // 13. وِرْدُ الكرب والهم والحزن
-    await insertAhlSunnahWard('وِرْدُ الكرب والهم والحزن', 'dua', AuthenticAzkarData.karb);
+    // 13. وِرْدُ الرقية الشرعية
+    await insertAhlSunnahWard('وِرْدُ الرقية الشرعية', 'heart', AwradAhlSunnahData.ruqyah);
 
-    // 14. وِرْدُ الرقية الشرعية والشفاء
-    await insertAhlSunnahWard('وِرْدُ الرقية الشرعية والشفاء', 'heart', AuthenticAzkarData.ruqyah);
+    // 14. وِرْدُ الكرب والهم
+    await insertAhlSunnahWard('وِرْدُ الكرب والهم', 'dua', AwradAhlSunnahData.karb);
 
-    // 15. وِرْدُ الشكر والحمد
-    await insertAhlSunnahWard('وِرْدُ الشكر والحمد', 'hands', AuthenticAzkarData.shukr);
+    // 15. وِرْدُ الصباح والمساء
+    await insertAhlSunnahWard('وِرْدُ الصباح والمساء', 'morning', AwradAhlSunnahData.sabahMasaa);
   }
 
   Future<void> close() async {

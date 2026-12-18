@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/services/permissions_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
+import 'package:islamic_daily_tracker/features/settings/providers/adhan_catalog_provider.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
@@ -24,8 +24,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _nameController = TextEditingController();
-  final _quranTargetController = TextEditingController();
-  final _dhikrTargetController = TextEditingController();
   bool _isRamadanMode = false;
   bool _isLoaded = false;
   bool _hasUnsavedChanges = false;
@@ -35,16 +33,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _quranTargetController.dispose();
-    _dhikrTargetController.dispose();
     super.dispose();
   }
 
   void _initFields(AppSettings settings) {
     if (!_isLoaded) {
       _nameController.text = settings.userName;
-      _quranTargetController.text = settings.dailyQuranTarget.toString();
-      _dhikrTargetController.text = settings.defaultDhikrTarget.toString();
       _isRamadanMode = settings.isRamadanMode;
       _selectedAdhanKey = settings.selectedAdhanKey;
       _adhanEnabled = settings.adhanEnabled;
@@ -178,49 +172,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             _hasUnsavedChanges = true;
                           });
                         },
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Daily Targets Section
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.flag_outlined, color: AppColors.primary),
-                          SizedBox(width: 8),
-                          Text(
-                            'الأهداف اليومية الافتراضية',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _quranTargetController,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) =>
-                            setState(() => _hasUnsavedChanges = true),
-                        decoration: const InputDecoration(
-                          labelText: 'ورد القرآن المستهدف يوميًا',
-                          suffixText: 'ربع',
-                          prefixIcon: Icon(Icons.menu_book_outlined),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: _dhikrTargetController,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) =>
-                            setState(() => _hasUnsavedChanges = true),
-                        decoration: const InputDecoration(
-                          labelText: 'الهدف الافتراضي للذكر والتسبيح',
-                          suffixText: 'مرة',
-                          prefixIcon: Icon(Icons.pin_outlined),
-                        ),
                       ),
                     ],
                   ),
@@ -390,78 +341,276 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       if (_adhanEnabled) ...[
                         const SizedBox(height: 4),
-                        RadioGroup<String>(
-                          groupValue: _selectedAdhanKey,
-                          onChanged: (val) {
-                            if (val == null) return;
-                            setState(() => _selectedAdhanKey = val);
-                            ref
-                                .read(homeActionsProvider)
-                                .updateAdhanSettings(selectedAdhanKey: val);
-                          },
-                          child: Column(
-                            children: [
+                        Builder(
+                          builder: (context) {
+                            final catalogState =
+                                ref.watch(adhanCatalogProvider);
+                            String? activeOnlineKey;
+                            if (settings.selectedAdhanKey == 'custom' &&
+                                settings.customAdhanPath.isNotEmpty) {
                               for (final entry
-                                  in NotificationService.builtInAdhans.entries)
-                                RadioListTile<String>(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: entry.key,
-                                  activeColor: AppColors.primary,
-                                  title: Text(
-                                    entry.value,
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                  secondary: IconButton(
-                                    icon: const Icon(Icons.play_circle_outline,
-                                        color: AppColors.primary),
-                                    tooltip: 'استماع',
-                                    onPressed: () => NotificationService()
-                                        .playBuiltInAdhan(entry.key),
-                                  ),
-                                ),
-                              if (settings.customAdhanName.isNotEmpty)
-                                RadioListTile<String>(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  value: 'custom',
-                                  activeColor: AppColors.emerald,
-                                  title: Text(
-                                    'أذان خاص: ${settings.customAdhanName}',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: AppColors.emerald,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  secondary: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
+                                  in catalogState.downloadedPaths.entries) {
+                                if (entry.value == settings.customAdhanPath) {
+                                  activeOnlineKey = entry.key;
+                                  break;
+                                }
+                              }
+                            }
+                            final effectiveGroupValue =
+                                (_selectedAdhanKey == 'custom' &&
+                                        activeOnlineKey != null)
+                                    ? 'online:$activeOnlineKey'
+                                    : _selectedAdhanKey;
+                            final isPhoneCustomAdhan =
+                                settings.customAdhanName.isNotEmpty &&
+                                    !catalogState.downloadedPaths.values
+                                        .contains(settings.customAdhanPath);
+
+                            return RadioGroup<String>(
+                              groupValue: effectiveGroupValue,
+                              onChanged: (val) {
+                                if (val == null) return;
+                                if (val.startsWith('online:')) {
+                                  final key = val.substring('online:'.length);
+                                  final item = OnlineAdhanItem.catalog
+                                      .firstWhere((e) => e.key == key);
+                                  final localPath =
+                                      catalogState.downloadedPaths[key];
+                                  if (localPath == null) return;
+                                  setState(() => _selectedAdhanKey = 'custom');
+                                  ref
+                                      .read(homeActionsProvider)
+                                      .updateAdhanSettings(
+                                        adhanEnabled: true,
+                                        selectedAdhanKey: 'custom',
+                                        customAdhanPath: localPath,
+                                        customAdhanName: item.name,
+                                      );
+                                  return;
+                                }
+                                setState(() => _selectedAdhanKey = val);
+                                ref
+                                    .read(homeActionsProvider)
+                                    .updateAdhanSettings(selectedAdhanKey: val);
+                              },
+                              child: Column(
+                                children: [
+                                  for (final entry in NotificationService
+                                      .builtInAdhans.entries)
+                                    RadioListTile<String>(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      value: entry.key,
+                                      activeColor: AppColors.primary,
+                                      title: Text(
+                                        entry.value,
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                      secondary: IconButton(
                                         icon: const Icon(
-                                          Icons.play_circle_outline,
-                                          color: AppColors.emerald,
-                                        ),
+                                            Icons.play_circle_outline,
+                                            color: AppColors.primary),
                                         tooltip: 'استماع',
                                         onPressed: () => NotificationService()
-                                            .playCustomAdhanFile(
-                                                settings.customAdhanPath),
+                                            .playBuiltInAdhan(entry.key),
                                       ),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.delete_outline,
-                                          color: AppColors.error,
+                                    ),
+                                  for (final item in OnlineAdhanItem.catalog)
+                                    if (catalogState.downloadedPaths
+                                            .containsKey(item.key))
+                                      RadioListTile<String>(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        value: 'online:${item.key}',
+                                        activeColor: AppColors.emerald,
+                                        title: Text(
+                                          item.name,
+                                          style: const TextStyle(fontSize: 13),
                                         ),
-                                        tooltip: 'حذف الأذان المضاف',
-                                        onPressed: () =>
-                                            _deleteCustomAdhan(settings),
+                                        subtitle: const Text(
+                                          'محمّل ويعمل بدون إنترنت',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppColors.emerald,
+                                          ),
+                                        ),
+                                        secondary: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.play_circle_outline,
+                                                color: AppColors.emerald,
+                                              ),
+                                              tooltip: 'استماع',
+                                              onPressed: () =>
+                                                  NotificationService()
+                                                      .playCustomAdhanFile(
+                                                catalogState
+                                                    .downloadedPaths[item.key]!,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                color: AppColors.error,
+                                              ),
+                                              tooltip: 'حذف الأذان المحمّل',
+                                              onPressed: () async {
+                                                final wasActive =
+                                                    settings.customAdhanPath ==
+                                                        catalogState
+                                                                .downloadedPaths[
+                                                            item.key];
+                                                await ref
+                                                    .read(adhanCatalogProvider
+                                                        .notifier)
+                                                    .deleteDownloaded(item);
+                                                if (wasActive && mounted) {
+                                                  setState(() =>
+                                                      _selectedAdhanKey =
+                                                          'adhan_qatami');
+                                                }
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else
+                                      ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: catalogState.downloadingKeys
+                                                .contains(item.key)
+                                            ? const SizedBox(
+                                                width: 40,
+                                                height: 40,
+                                                child: Center(
+                                                  child: SizedBox(
+                                                    width: 20,
+                                                    height: 20,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : IconButton(
+                                                icon: const Icon(
+                                                  Icons.cloud_download_outlined,
+                                                  color: AppColors.primary,
+                                                ),
+                                                tooltip: 'تحميل وتعيين',
+                                                onPressed: () async {
+                                                  final ok = await ref
+                                                      .read(adhanCatalogProvider
+                                                          .notifier)
+                                                      .downloadAndSelect(item);
+                                                  if (!mounted) return;
+                                                  if (ok) {
+                                                    setState(() {
+                                                      _adhanEnabled = true;
+                                                      _selectedAdhanKey =
+                                                          'custom';
+                                                    });
+                                                    ScaffoldMessenger.of(
+                                                            this.context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'تم تحميل وتعيين: ${item.name}',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  } else {
+                                                    ScaffoldMessenger.of(
+                                                            this.context)
+                                                        .showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          'تعذر التحميل، تأكد من اتصال الإنترنت',
+                                                        ),
+                                                        backgroundColor:
+                                                            AppColors.error,
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                              ),
+                                        title: Text(
+                                          item.name,
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                        subtitle: Text(
+                                          catalogState.downloadingKeys
+                                                  .contains(item.key)
+                                              ? 'جاري التحميل في الخلفية...'
+                                              : 'اضغط استماع للمعاينة أو تحميل للحفظ',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: catalogState.downloadingKeys
+                                                    .contains(item.key)
+                                                ? AppColors.primary
+                                                : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                        trailing: IconButton(
+                                          icon: const Icon(
+                                            Icons.play_circle_outline,
+                                            color: AppColors.primary,
+                                          ),
+                                          tooltip: 'استماع قبل التحميل',
+                                          onPressed: () => NotificationService()
+                                              .playAdhanUrl(item.url),
+                                        ),
                                       ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
+                                  if (isPhoneCustomAdhan)
+                                    RadioListTile<String>(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      value: 'custom',
+                                      activeColor: AppColors.emerald,
+                                      title: Text(
+                                        'أذان خاص: ${settings.customAdhanName}',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppColors.emerald,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      secondary: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.play_circle_outline,
+                                              color: AppColors.emerald,
+                                            ),
+                                            tooltip: 'استماع',
+                                            onPressed: () =>
+                                                NotificationService()
+                                                    .playCustomAdhanFile(
+                                              settings.customAdhanPath,
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                              color: AppColors.error,
+                                            ),
+                                            tooltip: 'حذف الأذان المضاف',
+                                            onPressed: () =>
+                                                _deleteCustomAdhan(settings),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ],
                       const SizedBox(height: 8),
@@ -472,19 +621,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onPressed: () => _pickCustomAdhan(context),
                               icon: const Icon(Icons.library_music_outlined,
                                   size: 18),
-                              label: const Text('من الهاتف'),
+                              label: const Text('إضافة أذان من الهاتف'),
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  _showOnlineAdhanDownloader(context),
-                              icon: const Icon(Icons.cloud_download_outlined,
-                                  size: 18),
-                              label: const Text('تحميل أذان'),
-                            ),
-                          ),
                           IconButton(
                             onPressed: () =>
                                 NotificationService().stopAdhanPreview(),
@@ -527,7 +667,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         subtitle: Text(
                           settings.customIqamaName.isNotEmpty
                               ? settings.customIqamaName
-                              : 'الافتراضي: نطق مختصر «قد قامت الصلاة»',
+                              : 'الافتراضي: إقامة الشيخ الحصري (حيّ على الصلاة.. قد قامت الصلاة)',
                           style: const TextStyle(
                               fontSize: 11, color: AppColors.emerald),
                           overflow: TextOverflow.ellipsis,
@@ -535,6 +675,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              icon: const Icon(Icons.play_circle_outline,
+                                  color: AppColors.emerald),
+                              tooltip: 'استماع للإقامة',
+                              onPressed: () {
+                                if (settings.customIqamaPath.isNotEmpty) {
+                                  NotificationService().playCustomAdhanFile(
+                                      settings.customIqamaPath);
+                                } else {
+                                  NotificationService().playDefaultIqama();
+                                }
+                              },
+                            ),
                             IconButton(
                               icon: const Icon(Icons.upload_file_outlined,
                                   color: AppColors.primary),
@@ -688,14 +841,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _saveSettings({bool popAfter = false}) async {
     final repo = ref.read(settingsRepositoryProvider);
     final current = await repo.getSettings();
-    final quranTarget = int.tryParse(_quranTargetController.text.trim()) ?? 20;
-    final dhikrTarget = int.tryParse(_dhikrTargetController.text.trim()) ?? 100;
 
     final updated = current.copyWith(
       userName: _nameController.text.trim(),
       isRamadanMode: _isRamadanMode,
-      dailyQuranTarget: quranTarget,
-      defaultDhikrTarget: dhikrTarget,
     );
 
     await repo.saveAllSettings(updated);
@@ -807,132 +956,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('تم حذف صوت الإقامة المضاف')),
-    );
-  }
-
-  void _showOnlineAdhanDownloader(BuildContext context) {
-    const onlineAdhans = [
-      (
-        name: 'أذان الشيخ الحصري (كامل)',
-        file: 'hosary_adhan.mp3',
-        url:
-            'https://archive.org/download/20240913_20240913_1950/%D8%A7%D9%84%D8%AD%D8%B5%D8%B1%D9%8A%20%D8%A7%D9%84%D8%A3%D8%B0%D8%A7%D9%86.mp3',
-      ),
-      (
-        name: 'أذان الشيخ أحمد العمادي (كامل)',
-        file: 'ahmed_imadi_adhan.mp3',
-        url:
-            'https://archive.org/download/adhan.notifications/Ahmed_al_Imadi_Adhan.mp3',
-      ),
-      (
-        name: 'أذان الشيخ مختار الحاج سليمان (كامل)',
-        file: 'mokhtar_adhan.mp3',
-        url:
-            'https://archive.org/download/adhan.notifications/Mokhtar_Hadj_Slimane_Adhan.mp3',
-      ),
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        String? downloadingFile;
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('تحميل أذان كامل من الإنترنت'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: onlineAdhans.map((item) {
-                  final isBusy = downloadingFile == item.file;
-                  return ListTile(
-                    leading: const Icon(Icons.mosque_outlined,
-                        color: AppColors.primary),
-                    title: Text(item.name, style: const TextStyle(fontSize: 13)),
-                    trailing: isBusy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.download_rounded,
-                            color: AppColors.emerald),
-                    onTap: downloadingFile != null
-                        ? null
-                        : () async {
-                            setDialogState(() => downloadingFile = item.file);
-                            try {
-                              final resp = await http
-                                  .get(Uri.parse(item.url))
-                                  .timeout(const Duration(seconds: 45));
-                              if (resp.statusCode == 200 &&
-                                  resp.bodyBytes.isNotEmpty) {
-                                final docDir =
-                                    await getApplicationDocumentsDirectory();
-                                final adhanDir =
-                                    Directory('${docDir.path}/adhan');
-                                if (!await adhanDir.exists()) {
-                                  await adhanDir.create(recursive: true);
-                                }
-                                final targetPath =
-                                    '${adhanDir.path}/${item.file}';
-                                await File(targetPath)
-                                    .writeAsBytes(resp.bodyBytes);
-
-                                if (mounted) {
-                                  setState(() {
-                                    _adhanEnabled = true;
-                                    _selectedAdhanKey = 'custom';
-                                  });
-                                }
-                                await ref
-                                    .read(homeActionsProvider)
-                                    .updateAdhanSettings(
-                                      adhanEnabled: true,
-                                      selectedAdhanKey: 'custom',
-                                      customAdhanPath: targetPath,
-                                      customAdhanName: item.name,
-                                    );
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(this.context)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'تم تحميل وتعيين: ${item.name}'),
-                                    ),
-                                  );
-                                }
-                              } else {
-                                throw Exception('HTTP ${resp.statusCode}');
-                              }
-                            } catch (_) {
-                              setDialogState(() => downloadingFile = null);
-                              if (mounted) {
-                                ScaffoldMessenger.of(this.context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                        'تعذر التحميل، تأكد من اتصال الإنترنت'),
-                                    backgroundColor: AppColors.error,
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                  );
-                }).toList(),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed:
-                    downloadingFile != null ? null : () => Navigator.pop(ctx),
-                child: const Text('إغلاق'),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 

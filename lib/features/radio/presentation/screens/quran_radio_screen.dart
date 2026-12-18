@@ -40,6 +40,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
 
   // Live Recording State
   bool _isRecording = false;
+  bool _isRecordingPaused = false;
   int _recordingSeconds = 0;
   Timer? _recordingTimer;
   StreamSubscription<List<int>>? _recordStreamSub;
@@ -172,7 +173,11 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
       _recordHttpClient = client;
       _recordSink = sink;
       _recordStreamSub = resp.listen(
-        (chunk) => sink.add(chunk),
+        (chunk) {
+          if (!_isRecordingPaused) {
+            sink.add(chunk);
+          }
+        },
         onError: (_) => _stopRecording(),
         onDone: () => _stopRecording(),
       );
@@ -180,10 +185,11 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
       _recordingTimer?.cancel();
       setState(() {
         _isRecording = true;
+        _isRecordingPaused = false;
         _recordingSeconds = 0;
       });
       _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
+        if (!mounted || _isRecordingPaused) return;
         setState(() => _recordingSeconds++);
       });
     } catch (_) {
@@ -196,6 +202,11 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
         ),
       );
     }
+  }
+
+  void _togglePauseRecording() {
+    if (!_isRecording) return;
+    setState(() => _isRecordingPaused = !_isRecordingPaused);
   }
 
   Future<void> _stopRecording() async {
@@ -214,6 +225,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     if (mounted && _isRecording) {
       setState(() {
         _isRecording = false;
+        _isRecordingPaused = false;
         _recordingSeconds = 0;
       });
       await _loadRecordings();
@@ -435,29 +447,76 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
           if (activeStation != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      _isRecording ? AppColors.error : AppColors.goldDark,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                onPressed: () => _startRecording(activeStation),
-                icon: Icon(
-                  _isRecording
-                      ? Icons.stop_rounded
-                      : Icons.fiber_manual_record_rounded,
-                  color: Colors.white,
-                ),
-                label: Text(
-                  _isRecording
-                      ? 'إيقاف التسجيل (${_formatDuration(_recordingSeconds)})'
-                      : 'تسجيل من ${activeStation.title}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+              child: _isRecording
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _isRecordingPaused
+                                  ? AppColors.emerald
+                                  : AppColors.goldDark,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: _togglePauseRecording,
+                            icon: Icon(
+                              _isRecordingPaused
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.pause_rounded,
+                              color: Colors.white,
+                            ),
+                            label: Text(
+                              _isRecordingPaused
+                                  ? 'استئناف (${_formatDuration(_recordingSeconds)})'
+                                  : 'إيقاف مؤقت (${_formatDuration(_recordingSeconds)})',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.error,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: _stopRecording,
+                            icon: const Icon(
+                              Icons.stop_rounded,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'إنهاء وحفظ',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.goldDark,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () => _startRecording(activeStation),
+                      icon: const Icon(
+                        Icons.fiber_manual_record_rounded,
+                        color: Colors.white,
+                      ),
+                      label: Text(
+                        'تسجيل من ${activeStation.title}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
             ),
 
           if (_savedRecordings.isNotEmpty) ...[
