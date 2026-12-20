@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,8 +33,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
   late int _currentPage;
   late PageController _pageController;
 
-  double _fontSize = 21.0;
-  bool _showOverlay = true;
+  double _fontSize = 20.5;
+  bool _showOverlay = false;
+  bool _autoFitPage = true;
   bool _highlightGharib = true;
   MushafThemePalette _palette = MushafThemePalette.madinah;
   bool _didAutoOpenGharib = false;
@@ -263,15 +265,13 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
         ? pageAyahs.first.cleanSurahName
         : _currentSurah.nameArabic;
     final isOpeningPage = pageNumber == 1 || pageNumber == 2;
-    final topPad = _showOverlay ? 62.0 : 8.0;
-    final bottomPad = _showOverlay ? 116.0 : 8.0;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _showOverlay = !_showOverlay),
       child: SafeArea(
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
           decoration: BoxDecoration(
             color: _palette.pageBg,
             borderRadius: BorderRadius.circular(14),
@@ -285,8 +285,8 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
             ],
           ),
           child: Container(
-            margin: const EdgeInsets.all(3.5),
-            padding: EdgeInsets.fromLTRB(12, topPad > 12 ? 8 : 6, 12, 6),
+            margin: const EdgeInsets.all(3.0),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: _palette.borderInner, width: 1.0),
@@ -304,7 +304,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                         Text(
                           '۞',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14,
                             color: _palette.accent,
                             fontWeight: FontWeight.bold,
                           ),
@@ -314,19 +314,48 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Divider(height: 1, color: _palette.divider, thickness: 1),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
 
-                    // Mushaf Body
+                    // Mushaf Body (smart page fit so normal pages fit without scrolling)
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
+                          final fittedFont = _autoFitPage
+                              ? _computePageFontSize(
+                                  pageAyahs: pageAyahs,
+                                  maxHeight: constraints.maxHeight,
+                                  maxWidth: constraints.maxWidth,
+                                  isOpeningPage: isOpeningPage,
+                                )
+                              : _fontSize;
+
+                          final content = _buildPageAyahsContent(
+                            pageAyahs: pageAyahs,
+                            isOpeningPage: isOpeningPage,
+                            gharibReady: gharibReady,
+                            fontSize: fittedFont,
+                          );
+
+                          if (_autoFitPage) {
+                            return Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.center,
+                                child: SizedBox(
+                                  width: constraints.maxWidth,
+                                  child: content,
+                                ),
+                              ),
+                            );
+                          }
+
                           return SingleChildScrollView(
                             physics: const BouncingScrollPhysics(),
                             padding: EdgeInsets.only(
                               top: isOpeningPage ? 16 : 2,
-                              bottom: bottomPad > 20 ? 12 : 4,
+                              bottom: 12,
                             ),
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
@@ -334,38 +363,32 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                                     ? (constraints.maxHeight * 0.72)
                                     : 0,
                               ),
-                              child: Center(
-                                child: _buildPageAyahsContent(
-                                  pageAyahs: pageAyahs,
-                                  isOpeningPage: isOpeningPage,
-                                  gharibReady: gharibReady,
-                                ),
-                              ),
+                              child: Center(child: content),
                             ),
                           );
                         },
                       ),
                     ),
 
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Divider(height: 1, color: _palette.divider, thickness: 1),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
 
                     // Madinah Page Footer
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          gharibReady ? 'اضغط على أي آية لغريب القرآن' : '',
+                          'اضغط بالشاشة للأدوات',
                           style: TextStyle(
-                            fontSize: 9.5,
-                            color: _palette.badgeText.withValues(alpha: 0.72),
+                            fontSize: 9.0,
+                            color: _palette.badgeText.withValues(alpha: 0.65),
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 2,
+                            vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
                             color: _palette.badgeBg,
@@ -378,17 +401,17 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                             '— ${toArabicDigits(pageNumber)} —',
                             style: TextStyle(
                               fontFamily: 'UthmanicHafs',
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.bold,
                               color: _palette.badgeText,
                             ),
                           ),
                         ),
                         Text(
-                          'مصحف المدينة',
+                          gharibReady ? 'رقم الآية لغريب القرآن' : 'مصحف المدينة',
                           style: TextStyle(
-                            fontSize: 9.5,
-                            color: _palette.badgeText.withValues(alpha: 0.72),
+                            fontSize: 9.0,
+                            color: _palette.badgeText.withValues(alpha: 0.65),
                           ),
                         ),
                       ],
@@ -435,10 +458,35 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
     );
   }
 
+  double _computePageFontSize({
+    required List<MushafAyahItem> pageAyahs,
+    required double maxHeight,
+    required double maxWidth,
+    required bool isOpeningPage,
+  }) {
+    if (isOpeningPage) return 22.0;
+    // Strip combining marks when estimating visual width
+    final totalChars = pageAyahs.fold<int>(0, (sum, item) {
+      final clean = item.ayah
+          .getUthmaniTextForSurah(item.surahNumber)
+          .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
+      return sum + clean.length + 3;
+    });
+    final surahStarts =
+        pageAyahs.where((e) => e.ayah.numberInSurah == 1).length;
+    final usableHeight = (maxHeight - surahStarts * 76.0).clamp(240.0, 900.0);
+    // Target ~15 visual lines on a full Madinah page
+    final area = usableHeight * maxWidth;
+    final approx = area / (totalChars.clamp(180, 1200) * 1.18);
+    final computed = approx > 0 ? math.sqrt(approx) : _fontSize;
+    return computed.clamp(15.5, 22.5);
+  }
+
   Widget _buildPageAyahsContent({
     required List<MushafAyahItem> pageAyahs,
     required bool isOpeningPage,
     required bool gharibReady,
+    required double fontSize,
   }) {
     if (pageAyahs.isEmpty) return const SizedBox.shrink();
 
@@ -468,7 +516,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
             TextSpan(
               text: ' ۞ ',
               style: TextStyle(
-                fontSize: _fontSize * 0.85,
+                fontSize: fontSize * 0.85,
                 color: _palette.accent,
                 fontWeight: FontWeight.bold,
               ),
@@ -477,6 +525,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
         }
         prevQuarter = ayah.hizbQuarter;
 
+        // No TapGestureRecognizer on ayah text so a single tap ANYWHERE toggles the overlay cleanly!
         spans.add(
           TextSpan(
             text: displayText,
@@ -487,15 +536,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               decoration:
                   hasGharib ? TextDecoration.underline : TextDecoration.none,
               decorationStyle: TextDecorationStyle.dotted,
-              decorationColor: _palette.accent.withValues(alpha: 0.45),
-              decorationThickness: 1.0,
+              decorationColor: _palette.accent.withValues(alpha: 0.4),
+              decorationThickness: 0.9,
             ),
-            recognizer: TapGestureRecognizer()
-              ..onTap = () => _openAyahStudySheet(
-                    ayah,
-                    item.surahNumber,
-                    item.cleanSurahName,
-                  ),
           ),
         );
 
@@ -504,14 +547,14 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
             TextSpan(
               text: ' ۩',
               style: TextStyle(
-                fontSize: _fontSize * 0.9,
+                fontSize: fontSize * 0.9,
                 color: AppColors.emerald,
               ),
             ),
           );
         }
 
-        // Ornate Madinah Ayah End Medallion
+        // Ornate Madinah Ayah End Medallion (tap medallion to open Gharib/Tafsir/Audio sheet)
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
@@ -522,8 +565,8 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                 item.cleanSurahName,
               ),
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 0.5),
                 decoration: BoxDecoration(
                   shape: BoxShape.rectangle,
                   borderRadius: BorderRadius.circular(14),
@@ -534,16 +577,16 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                           : _palette.badgeBg,
                   border: Border.all(
                     color: isPlaying ? AppColors.emerald : _palette.borderOuter,
-                    width: 1.1,
+                    width: 1.0,
                   ),
                 ),
                 child: Text(
                   toArabicDigits(ayah.numberInSurah),
                   style: TextStyle(
                     fontFamily: 'UthmanicHafs',
-                    fontSize: (_fontSize * 0.54).clamp(10.0, 16.0),
+                    fontSize: (fontSize * 0.54).clamp(9.5, 15.0),
                     fontWeight: FontWeight.bold,
-                    height: 1.2,
+                    height: 1.15,
                     color: isPlaying ? Colors.white : _palette.badgeText,
                   ),
                 ),
@@ -556,15 +599,15 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
 
       widgets.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: RichText(
             textAlign: isOpeningPage ? TextAlign.center : TextAlign.justify,
             textDirection: TextDirection.rtl,
             text: TextSpan(
               style: TextStyle(
                 fontFamily: 'UthmanicHafs',
-                fontSize: isOpeningPage ? _fontSize + 2 : _fontSize,
-                height: isOpeningPage ? 2.15 : 1.98,
+                fontSize: fontSize,
+                height: isOpeningPage ? 2.1 : 1.88,
                 color: _palette.textColor,
               ),
               children: spans,
@@ -1154,8 +1197,28 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                       activeColor: AppColors.primary,
                       label: '${_fontSize.toInt()}',
                       onChanged: (val) {
-                        setSheetState(() => _fontSize = val);
-                        setState(() => _fontSize = val);
+                        setSheetState(() {
+                          _fontSize = val;
+                          _autoFitPage = false;
+                        });
+                        setState(() {
+                          _fontSize = val;
+                          _autoFitPage = false;
+                        });
+                      },
+                    ),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'ملاءمة الصفحة تلقائياً (بدون تمرير)',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                      value: _autoFitPage,
+                      activeThumbColor: AppColors.primary,
+                      onChanged: (val) {
+                        setSheetState(() => _autoFitPage = val);
+                        setState(() => _autoFitPage = val);
                       },
                     ),
                     SwitchListTile(
