@@ -25,6 +25,7 @@ class WorshipScreen extends ConsumerWidget {
       {'id': 'fasting', 'label': 'الصيام'},
       {'id': 'quran', 'label': 'القرآن'},
       {'id': 'azkar', 'label': 'الأذكار'},
+      {'id': 'dua', 'label': 'الدعاء'},
       {'id': 'charity', 'label': 'الصدقة'},
       {'id': 'knowledge', 'label': 'العلم'},
       {'id': 'general', 'label': 'عادات'},
@@ -33,20 +34,9 @@ class WorshipScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('إدارة العبادات والعادات'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, size: 26),
-            tooltip: 'إضافة عبادة جديدة',
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (_) => const AddEditWorshipDialog(),
-              );
-            },
-          ),
-        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        tooltip: 'إضافة عبادة جديدة',
         onPressed: () {
           showDialog(
             context: context,

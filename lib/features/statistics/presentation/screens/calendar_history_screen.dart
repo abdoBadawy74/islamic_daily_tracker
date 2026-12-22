@@ -9,6 +9,8 @@ import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/quran_progress.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
+import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 
 final historySelectedDateProvider = StateProvider.autoDispose<DateTime>((ref) {
   return AppDateUtils.getDateOnly(DateTime.now());
@@ -37,6 +39,17 @@ final historyDateRecordsProvider =
   return repo.getRecordsByDate(date);
 });
 
+/// Worships shown in the history list. Cached in a provider instead of
+/// creating a new Future on every build (#17).
+final historyWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((ref) async {
+  final repo = ref.watch(worshipRepositoryProvider);
+  final settings = await ref.watch(appSettingsProvider.future);
+  return repo.getAllWorships(
+    includeInactive: false,
+    includeRamadan: settings.isRamadanMode,
+  );
+});
+
 final historyDateQuranProvider =
     FutureProvider.autoDispose.family<QuranProgress?, DateTime>((ref, date) async {
   final repo = ref.watch(quranRepositoryProvider);
@@ -52,7 +65,9 @@ class CalendarHistoryScreen extends ConsumerWidget {
     final prayersAsync = ref.watch(historyDatePrayersProvider(selectedDate));
     final recordsAsync = ref.watch(historyDateRecordsProvider(selectedDate));
     final quranAsync = ref.watch(historyDateQuranProvider(selectedDate));
-    final worshipsAsync = ref.watch(worshipRepositoryProvider).getAllWorships(includeInactive: false);
+    final worshipsAsync = ref.watch(historyWorshipsProvider);
+    final hijriOffset = ref.watch(hijriOffsetProvider);
+    final atLatestDay = AppDateUtils.isFuture(AppDateUtils.addDays(selectedDate, 1));
 
     return Scaffold(
       appBar: AppBar(
@@ -66,7 +81,7 @@ class CalendarHistoryScreen extends ConsumerWidget {
                 context: context,
                 initialDate: selectedDate,
                 firstDate: DateTime(2020),
-                lastDate: DateTime.now().add(const Duration(days: 365)),
+                lastDate: AppDateUtils.getDateOnly(DateTime.now()),
                 builder: (context, child) {
                   return Theme(
                     data: Theme.of(context).copyWith(
@@ -102,8 +117,9 @@ class CalendarHistoryScreen extends ConsumerWidget {
                   IconButton(
                     onPressed: () {
                       ref.read(historySelectedDateProvider.notifier).state =
-                          selectedDate.subtract(const Duration(days: 1));
+                          AppDateUtils.addDays(selectedDate, -1);
                     },
+                    tooltip: 'اليوم السابق',
                     icon: const Icon(Icons.chevron_right, color: Colors.white, size: 28),
                   ),
                   Column(
@@ -118,7 +134,7 @@ class CalendarHistoryScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        AppDateUtils.formatHijriDate(selectedDate),
+                        AppDateUtils.formatHijriDate(selectedDate, offsetDays: hijriOffset),
                         style: const TextStyle(color: Colors.white, fontSize: 13),
                       ),
                       Text(
@@ -128,11 +144,19 @@ class CalendarHistoryScreen extends ConsumerWidget {
                     ],
                   ),
                   IconButton(
-                    onPressed: () {
-                      ref.read(historySelectedDateProvider.notifier).state =
-                          selectedDate.add(const Duration(days: 1));
-                    },
-                    icon: const Icon(Icons.chevron_left, color: Colors.white, size: 28),
+                    // Future days cannot be logged (#12).
+                    onPressed: atLatestDay
+                        ? null
+                        : () {
+                            ref.read(historySelectedDateProvider.notifier).state =
+                                AppDateUtils.addDays(selectedDate, 1);
+                          },
+                    tooltip: 'اليوم التالي',
+                    icon: Icon(
+                      Icons.chevron_left,
+                      color: atLatestDay ? Colors.white30 : Colors.white,
+                      size: 28,
+                    ),
                   ),
                 ],
               ),
@@ -240,14 +264,10 @@ class CalendarHistoryScreen extends ConsumerWidget {
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                   const SizedBox(height: 8),
-                  FutureBuilder<List<WorshipModel>>(
-                    future: worshipsAsync,
-                    builder: (context, worshipSnapshot) {
-                      if (!worshipSnapshot.hasData) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      final worships = worshipSnapshot.data!;
-
+                  worshipsAsync.when(
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (err, _) => Text('خطأ: $err'),
+                    data: (worships) {
                       return recordsAsync.when(
                         data: (records) {
                           if (records.isEmpty) {
@@ -270,7 +290,7 @@ class CalendarHistoryScreen extends ConsumerWidget {
                                 (r) => r?.worshipId == w.id,
                                 orElse: () => null,
                               );
-                              final isDone = rec?.isGoalMet ?? false;
+                              final isDone = WorshipGoal.isMet(w, rec);
 
                               return Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -294,7 +314,7 @@ class CalendarHistoryScreen extends ConsumerWidget {
                                     ),
                                     if (rec != null && w.type != WorshipType.boolean_)
                                       Text(
-                                        '${rec.currentValue} / ${rec.targetValue}',
+                                        '${rec.currentValue} / ${WorshipGoal.targetFor(w)}',
                                         style: const TextStyle(fontSize: 11, color: AppColors.emerald),
                                       ),
                                   ],

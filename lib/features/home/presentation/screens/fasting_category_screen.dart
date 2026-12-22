@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class FastingCategoryScreen extends ConsumerWidget {
@@ -13,7 +13,9 @@ class FastingCategoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedDate = ref.watch(selectedDateProvider);
-    final fastingBadges = _getFastingBadges(selectedDate);
+    final hijriOffset = ref.watch(hijriOffsetProvider);
+    final isSpecial = ref.watch(specialFastingDayProvider);
+    final fastingBadges = _getFastingBadges(selectedDate, hijriOffset);
 
     return Scaffold(
       appBar: AppBar(
@@ -58,7 +60,10 @@ class FastingCategoryScreen extends ConsumerWidget {
                           color: Colors.white, size: 22),
                       const SizedBox(width: 8),
                       Text(
-                        AppDateUtils.formatHijriDate(selectedDate),
+                        AppDateUtils.formatHijriDate(
+                          selectedDate,
+                          offsetDays: hijriOffset,
+                        ),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
@@ -112,7 +117,12 @@ class FastingCategoryScreen extends ConsumerWidget {
               emptyTitle: 'لا يوجد صيام مسنون محدد لهذا اليوم',
               filter: (w) {
                 if (w.category != 'fasting') return false;
-                return shouldShowFastingWorship(w.name, selectedDate);
+                return WorshipSchedule.visibleInFastingScreen(
+                  w,
+                  selectedDate,
+                  hijriOffset: hijriOffset,
+                  isSpecialFastingDay: isSpecial,
+                );
               },
             ),
 
@@ -123,42 +133,20 @@ class FastingCategoryScreen extends ConsumerWidget {
     );
   }
 
-  static bool shouldShowFastingWorship(String name, DateTime date) {
-    final hijri = HijriCalendar.fromDate(date);
-    if (name.contains('الاثنين')) {
-      return date.weekday == DateTime.monday;
-    }
-    if (name.contains('الخميس')) {
-      return date.weekday == DateTime.thursday;
-    }
-    if (name.contains('القمرية')) {
-      return hijri.hMonth != 9 && hijri.hDay >= 11 && hijri.hDay <= 16;
-    }
-    if (name.contains('الخاصة')) {
-      if (NotificationService.getSpecialFastingOccasion(date) != null) {
-        return true;
-      }
-      // Show during the week of Ashura (Muharram 7-12), Dhul-Hijjah (1-10), Shawwal (1-10)
-      if (hijri.hMonth == 1 && hijri.hDay >= 7 && hijri.hDay <= 12) return true;
-      if (hijri.hMonth == 12 && hijri.hDay >= 1 && hijri.hDay <= 10) return true;
-      if (hijri.hMonth == 10 && hijri.hDay >= 1 && hijri.hDay <= 10) return true;
-      return false;
-    }
-    return true;
-  }
-
-  List<String> _getFastingBadges(DateTime date) {
+  List<String> _getFastingBadges(DateTime date, int hijriOffset) {
     final badges = <String>[];
     if (date.weekday == DateTime.monday) badges.add('اليوم الاثنين');
     if (date.weekday == DateTime.thursday) badges.add('اليوم الخميس');
 
-    final hijri = HijriCalendar.fromDate(date);
+    final hijri = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
     if (hijri.hMonth != 9 &&
         (hijri.hDay == 13 || hijri.hDay == 14 || hijri.hDay == 15)) {
       badges.add('الأيام القمرية (${hijri.hDay})');
     }
 
-    final special = NotificationService.getSpecialFastingOccasion(date);
+    final special = NotificationService.getSpecialFastingOccasion(
+      AppDateUtils.addDays(date, hijriOffset),
+    );
     if (special != null) badges.add(special);
     return badges;
   }

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
-import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/statistics/domain/commitment_calculator.dart';
 
 enum StatsPeriod { today, week, month, custom }
 
@@ -23,38 +23,39 @@ final statsPeriodProvider = StateProvider<StatsPeriod>((ref) => StatsPeriod.week
 // Custom date range state if custom period selected
 final customDateRangeProvider = StateProvider<DateTimeRange?>((ref) => null);
 
-// Computed effective date range
+// Computed effective date range. Depends on [todayProvider] so "last 7 days"
+// follows the calendar after midnight / resume (#20). DST-safe (#18).
 final effectiveDateRangeProvider = Provider<DateRange>((ref) {
   final period = ref.watch(statsPeriodProvider);
   final customRange = ref.watch(customDateRangeProvider);
-  final now = DateTime.now();
-  final today = AppDateUtils.getDateOnly(now);
+  final today = ref.watch(todayProvider);
 
   switch (period) {
     case StatsPeriod.today:
       return DateRange(start: today, end: today, period: period);
     case StatsPeriod.week:
       return DateRange(
-        start: today.subtract(const Duration(days: 6)),
+        start: AppDateUtils.addDays(today, -6),
         end: today,
         period: period,
       );
     case StatsPeriod.month:
       return DateRange(
-        start: today.subtract(const Duration(days: 29)),
+        start: AppDateUtils.addDays(today, -29),
         end: today,
         period: period,
       );
     case StatsPeriod.custom:
       if (customRange != null) {
+        final end = AppDateUtils.getDateOnly(customRange.end);
         return DateRange(
           start: AppDateUtils.getDateOnly(customRange.start),
-          end: AppDateUtils.getDateOnly(customRange.end),
+          end: AppDateUtils.isFuture(end, now: today) ? today : end,
           period: period,
         );
       }
       return DateRange(
-        start: today.subtract(const Duration(days: 6)),
+        start: AppDateUtils.addDays(today, -6),
         end: today,
         period: period,
       );
@@ -111,14 +112,13 @@ class DayPrayerGridItem {
 
 final last7DaysPrayerGridProvider = FutureProvider.autoDispose<List<DayPrayerGridItem>>((ref) async {
   final prayerRepo = ref.watch(prayerRepositoryProvider);
-  final now = DateTime.now();
-  final today = AppDateUtils.getDateOnly(now);
+  final today = ref.watch(todayProvider);
 
   final List<DayPrayerGridItem> result = [];
   final shortDays = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
 
   for (int i = 6; i >= 0; i--) {
-    final d = today.subtract(Duration(days: i));
+    final d = AppDateUtils.addDays(today, -i);
     final prayers = await prayerRepo.getPrayersByDate(d);
     final isToday = i == 0;
 
@@ -162,54 +162,71 @@ class SpiritualJourneyOverview {
   });
 }
 
+/// Calculator configured with the user's Hijri offset and special days.
+final commitmentCalculatorProvider = Provider<CommitmentCalculator>((ref) {
+  return CommitmentCalculator(
+    hijriOffset: ref.watch(hijriOffsetProvider),
+    isSpecialFastingDay: ref.watch(specialFastingDayProvider),
+  );
+});
+
 final spiritualJourneyOverviewProvider = FutureProvider.autoDispose<SpiritualJourneyOverview>((ref) async {
   final worshipRepo = ref.watch(worshipRepositoryProvider);
   final prayerRepo = ref.watch(prayerRepositoryProvider);
   final quranRepo = ref.watch(quranRepositoryProvider);
+  final calc = ref.watch(commitmentCalculatorProvider);
+  final today = ref.watch(todayProvider);
+  final settings = await ref.watch(appSettingsProvider.future);
 
-  final now = DateTime.now();
-  final today = AppDateUtils.getDateOnly(now);
+  final worships = await worshipRepo.getAllWorships(
+    includeInactive: false,
+    includeRamadan: settings.isRamadanMode,
+  );
 
-  // Today prayers
-  final todayPrayers = await prayerRepo.getPrayersByDate(today);
-  final todayPrayersDone = todayPrayers
-      .where((p) => p.state == PrayerState.onTime || p.state == PrayerState.late_)
-      .length;
+  // One query per source for the longest window (90 days).
+  final start90 = AppDateUtils.addDays(today, -89);
+  final records = await worshipRepo.getRecordsByDateRange(start90, today);
+  final prayers = await prayerRepo.getPrayerStatsByDateRange(start90, today);
+  final recordIndex = CommitmentCalculator.indexRecords(records);
+
+  final prayersDoneByDay = <String, int>{};
+  for (final p in prayers) {
+    if (p.state == PrayerState.onTime || p.state == PrayerState.late_) {
+      final k = AppDateUtils.dateToKey(p.date);
+      prayersDoneByDay[k] = (prayersDoneByDay[k] ?? 0) + 1;
+    }
+  }
+  final todayPrayersDone = prayersDoneByDay[AppDateUtils.dateToKey(today)] ?? 0;
 
   // Today Quran
   final todayQuran = await quranRepo.getProgressByDate(today);
   final todayQuranPages = todayQuran?.pagesRead ?? 0;
 
-  // Today Dhikr
-  final todayRecords = await worshipRepo.getRecordsByDate(today);
+  // Today dhikr: sum of counter worships logged today
+  final counterIds = {
+    for (final w in worships)
+      if (w.type == WorshipType.counter) w.id,
+  };
   int todayTasbih = 0;
-  for (final r in todayRecords) {
-    if (r.targetValue > 1) {
+  for (final r in records) {
+    if (AppDateUtils.isSameDay(r.date, today) && counterIds.contains(r.worshipId)) {
       todayTasbih += r.currentValue;
     }
   }
 
-  // Calculate percentages for 1 day, 7 days, 30 days, 90 days
-  Future<double> getCommitmentForDays(int days) async {
-    final start = today.subtract(Duration(days: days - 1));
-    final recs = await worshipRepo.getRecordsByDateRange(start, today);
-    if (recs.isEmpty) {
-      return (todayPrayersDone / 5.0 * 100.0).clamp(10.0, 100.0);
-    }
-    final completed = recs.where((r) => r.isGoalMet).length;
-    return ((completed / recs.length) * 100.0).clamp(0.0, 100.0);
-  }
-
-  final todayPct = todayPrayersDone > 0 ? (todayPrayersDone / 5.0 * 100.0) : 40.0;
-  final weekPct = await getCommitmentForDays(7);
-  final monthPct = await getCommitmentForDays(30);
-  final ninetyDaysPct = await getCommitmentForDays(90);
+  // Real percentages only: no data => 0 (#4).
+  double pctForDays(int days) => calc.periodPercentage(
+        worships: worships,
+        days: AppDateUtils.daysInRange(AppDateUtils.addDays(today, -(days - 1)), today),
+        recordIndex: recordIndex,
+        prayersDoneByDay: prayersDoneByDay,
+      );
 
   return SpiritualJourneyOverview(
-    todayPct: todayPct,
-    weekPct: weekPct > 0 ? weekPct : 23.0,
-    monthPct: monthPct > 0 ? monthPct : 12.0,
-    ninetyDaysPct: ninetyDaysPct > 0 ? ninetyDaysPct : 4.0,
+    todayPct: pctForDays(1),
+    weekPct: pctForDays(7),
+    monthPct: pctForDays(30),
+    ninetyDaysPct: pctForDays(90),
     todayPrayersDone: todayPrayersDone,
     todayQuranPages: todayQuranPages,
     todayTasbihCount: todayTasbih,
@@ -253,6 +270,7 @@ final overallWorshipStatsProvider = FutureProvider.autoDispose<OverallWorshipSta
   final worshipRepo = ref.watch(worshipRepositoryProvider);
   final quranRepo = ref.watch(quranRepositoryProvider);
   final range = ref.watch(effectiveDateRangeProvider);
+  final calc = ref.watch(commitmentCalculatorProvider);
   final settings = await ref.watch(appSettingsProvider.future);
 
   final worships = await worshipRepo.getAllWorships(
@@ -262,62 +280,63 @@ final overallWorshipStatsProvider = FutureProvider.autoDispose<OverallWorshipSta
   final records = await worshipRepo.getRecordsByDateRange(range.start, range.end);
   final quranRecords = await quranRepo.getProgressByDateRange(range.start, range.end);
 
-  // Group records by worship
+  final days = AppDateUtils.daysInRange(range.start, range.end);
+  final recordIndex = CommitmentCalculator.indexRecords(records);
+
   final List<WorshipCommitmentItem> commitmentList = [];
   int totalDhikr = 0;
+  int slotsDone = 0;
+  int slotsApplicable = 0;
 
   for (final w in worships) {
-    final wRecords = records.where((r) => r.worshipId == w.id).toList();
-    int completedCount = 0;
-    for (final r in wRecords) {
-      if (r.isGoalMet) completedCount++;
-      if (w.type == WorshipType.counter) {
-        totalDhikr += r.currentValue;
+    if (w.type == WorshipType.counter) {
+      for (final r in records) {
+        if (r.worshipId == w.id) totalDhikr += r.currentValue;
       }
     }
-    final int daysCount = range.end.difference(range.start).inDays + 1;
-    final double pct = daysCount > 0 ? (completedCount / daysCount) * 100.0 : 0.0;
-
+    final c = calc.forWorship(worship: w, days: days, recordIndex: recordIndex);
+    if (c.applicableDays == 0) continue; // did not apply in this period (#22)
+    slotsDone += c.completedDays;
+    slotsApplicable += c.applicableDays;
     commitmentList.add(WorshipCommitmentItem(
       worship: w,
-      totalDaysRecorded: daysCount,
-      daysCompleted: completedCount,
-      commitmentPercentage: pct.clamp(0.0, 100.0),
+      totalDaysRecorded: c.applicableDays,
+      daysCompleted: c.completedDays,
+      commitmentPercentage: c.percentage,
     ));
   }
 
-  // Sort by commitment
-  commitmentList.sort((a, b) => b.commitmentPercentage.compareTo(a.commitmentPercentage));
-  final top5 = commitmentList.take(5).toList();
-  final needsImprovement = commitmentList.reversed.take(5).toList();
+  // Rankings only when there is real data (no fabricated lists, #4).
+  final List<WorshipCommitmentItem> top5;
+  final List<WorshipCommitmentItem> needsImprovement;
+  if (slotsDone == 0) {
+    top5 = const [];
+    needsImprovement = const [];
+  } else {
+    final sorted = [...commitmentList]
+      ..sort((a, b) => b.commitmentPercentage.compareTo(a.commitmentPercentage));
+    top5 = sorted.where((i) => i.daysCompleted > 0).take(5).toList();
+    final topIds = top5.map((i) => i.worship.id).toSet();
+    needsImprovement = sorted.reversed
+        .where((i) => !topIds.contains(i.worship.id) && i.commitmentPercentage < 100)
+        .take(5)
+        .toList();
+  }
 
-  // Quran pages
   int quranPages = 0;
   for (final q in quranRecords) {
     quranPages += q.pagesRead;
   }
 
-  // Overall rate
-  double overallRate = 0.0;
-  if (commitmentList.isNotEmpty) {
-    final sum = commitmentList.fold<double>(0.0, (acc, item) => acc + item.commitmentPercentage);
-    overallRate = sum / commitmentList.length;
-  }
+  final overallRate =
+      slotsApplicable == 0 ? 0.0 : (slotsDone / slotsApplicable * 100.0).clamp(0.0, 100.0);
 
-  // Days with >= 70% completion
-  final Map<String, List<DailyRecord>> recordsByDate = {};
-  for (final r in records) {
-    final dStr = AppDateUtils.dateToKey(r.date);
-    recordsByDate.putIfAbsent(dStr, () => []).add(r);
-  }
-
-  int successfulDays = 0;
-  for (final entry in recordsByDate.entries) {
-    final completedInDay = entry.value.where((r) => r.isGoalMet).length;
-    if (worships.isNotEmpty && (completedInDay / worships.length) >= 0.7) {
-      successfulDays++;
-    }
-  }
+  // Days with >= 70% of the applicable ACTIVE worships completed (#16).
+  final successfulDays = calc.successfulDays(
+    worships: worships,
+    days: days,
+    recordIndex: recordIndex,
+  );
 
   return OverallWorshipStats(
     topWorships: top5,

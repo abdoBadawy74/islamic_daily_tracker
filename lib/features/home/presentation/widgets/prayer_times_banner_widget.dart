@@ -13,10 +13,7 @@ class PrayerTimesBannerWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider).value ?? const AppSettings();
-    final calculated = PrayerTimeService.getPrayerTimes(
-      settings.latitude,
-      settings.longitude,
-    );
+    final calculated = PrayerTimeService.getPrayerTimesForSettings(settings);
 
     final now = DateTime.now();
     String? nextPrayer;

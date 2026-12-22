@@ -5,6 +5,7 @@ import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/core/widgets/empty_state_widget.dart';
 import 'package:islamic_daily_tracker/data/models/note_model.dart';
+import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/features/notes/providers/notes_providers.dart';
 
 class NotesScreen extends ConsumerWidget {
@@ -13,19 +14,15 @@ class NotesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notesAsync = ref.watch(notesProvider);
+    final hijriOffset = ref.watch(hijriOffsetProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('النوتة'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            tooltip: 'إضافة ملاحظة',
-            onPressed: () => _showNoteDialog(context, ref),
-          ),
-        ],
+        title: const Text('الملاحظات'),
       ),
+      // Single add entry point (the duplicate app-bar button was removed).
       floatingActionButton: FloatingActionButton.extended(
+        tooltip: 'إضافة ملاحظة',
         onPressed: () => _showNoteDialog(context, ref),
         backgroundColor: AppColors.primary,
         icon: const Icon(Icons.add, color: AppColors.textOnPrimary),
@@ -110,7 +107,7 @@ class NotesScreen extends ConsumerWidget {
                     ],
                     const SizedBox(height: 8),
                     Text(
-                      '${AppDateUtils.formatHijriDate(note.updatedAt)} • ${AppDateUtils.formatGregorianDate(note.updatedAt)}',
+                      '${AppDateUtils.formatHijriDate(note.updatedAt, offsetDays: hijriOffset)} • ${AppDateUtils.formatGregorianDate(note.updatedAt)}',
                       style: const TextStyle(
                         fontSize: 11,
                         color: AppColors.textLight,
@@ -129,61 +126,9 @@ class NotesScreen extends ConsumerWidget {
   }
 
   void _showNoteDialog(BuildContext context, WidgetRef ref, {NoteModel? note}) {
-    final titleController = TextEditingController(text: note?.title ?? '');
-    final contentController = TextEditingController(text: note?.content ?? '');
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(note == null ? 'ملاحظة جديدة' : 'تعديل الملاحظة'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleController,
-                decoration: const InputDecoration(
-                  labelText: 'العنوان',
-                  hintText: 'مثال: فائدة من قراءة اليوم',
-                ),
-                autofocus: note == null,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: contentController,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: 'المحتوى',
-                  hintText: 'اكتب ملاحظتك هنا...',
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final title = titleController.text.trim();
-              final content = contentController.text.trim();
-              if (title.isEmpty && content.isEmpty) return;
-
-              await ref.read(notesControllerProvider).saveNote(
-                    existingId: note?.id,
-                    title: title.isEmpty ? 'ملاحظة' : title,
-                    content: content,
-                    createdAt: note?.createdAt,
-                  );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+      builder: (_) => _NoteDialog(note: note),
     );
   }
 
@@ -208,6 +153,116 @@ class NotesScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Add/edit note dialog: owns (and disposes) its controllers, shows a
+/// validation message when both fields are empty, and blocks double submit.
+class _NoteDialog extends ConsumerStatefulWidget {
+  final NoteModel? note;
+
+  const _NoteDialog({this.note});
+
+  @override
+  ConsumerState<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends ConsumerState<_NoteDialog> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _contentController;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.note?.title ?? '');
+    _contentController = TextEditingController(text: widget.note?.content ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _titleController.text.trim();
+    final content = _contentController.text.trim();
+    if (!NotesController.hasContent(title, content)) {
+      setState(() => _error = 'اكتب عنواناً أو محتوى للملاحظة');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref.read(notesControllerProvider).saveNote(
+            existingId: widget.note?.id,
+            title: title.isEmpty ? 'ملاحظة' : title,
+            content: content,
+            createdAt: widget.note?.createdAt,
+          );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'تعذر الحفظ: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isNew = widget.note == null;
+    return AlertDialog(
+      title: Text(isNew ? 'ملاحظة جديدة' : 'تعديل الملاحظة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleController,
+              decoration: const InputDecoration(
+                labelText: 'العنوان',
+                hintText: 'مثال: فائدة من قراءة اليوم',
+              ),
+              autofocus: isNew,
+              onChanged: (_) => _clearError(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _contentController,
+              maxLines: 5,
+              decoration: InputDecoration(
+                labelText: 'المحتوى',
+                hintText: 'اكتب ملاحظتك هنا...',
+                alignLabelWithHint: true,
+                errorText: _error,
+                errorMaxLines: 2,
+              ),
+              onChanged: (_) => _clearError(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _save,
+          child: const Text('حفظ'),
+        ),
+      ],
     );
   }
 }

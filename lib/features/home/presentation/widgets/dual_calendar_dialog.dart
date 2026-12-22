@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 
 class DualCalendarDialog extends StatefulWidget {
   final DateTime initialDate;
 
-  const DualCalendarDialog({super.key, required this.initialDate});
+  /// User Hijri adjustment (AppSettings.hijriAdjustment).
+  final int hijriOffset;
+
+  const DualCalendarDialog({
+    super.key,
+    required this.initialDate,
+    this.hijriOffset = 0,
+  });
 
   @override
   State<DualCalendarDialog> createState() => _DualCalendarDialogState();
@@ -51,18 +57,31 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
   @override
   Widget build(BuildContext context) {
     final firstDay = _displayedMonth;
-    final daysInMonth =
-        DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0).day;
-    final lastDay =
-        DateTime(_displayedMonth.year, _displayedMonth.month, daysInMonth);
+    final daysInMonth = DateTime(
+      _displayedMonth.year,
+      _displayedMonth.month + 1,
+      0,
+    ).day;
+    final lastDay = DateTime(
+      _displayedMonth.year,
+      _displayedMonth.month,
+      daysInMonth,
+    );
 
     // Saturday = 0, Sunday = 1, ..., Friday = 6
     final leadingEmpty = (firstDay.weekday + 1) % 7;
 
-    final startHijri = HijriCalendar.fromDate(firstDay);
-    final endHijri = HijriCalendar.fromDate(lastDay);
-    final startHMonth = AppDateUtils.hijriMonthNames[startHijri.hMonth - 1];
-    final endHMonth = AppDateUtils.hijriMonthNames[endHijri.hMonth - 1];
+    final offset = widget.hijriOffset;
+    final startHijri = AppDateUtils.hijriOf(firstDay, offsetDays: offset);
+    final endHijri = AppDateUtils.hijriOf(lastDay, offsetDays: offset);
+    final startHMonth = AppDateUtils.hijriMonthName(startHijri);
+    final endHMonth = AppDateUtils.hijriMonthName(endHijri);
+    final today = AppDateUtils.getDateOnly(DateTime.now());
+    // No navigating past the current month: future days can't be logged (#12).
+    final canGoNextMonth =
+        _displayedMonth.year < today.year ||
+        (_displayedMonth.year == today.year &&
+            _displayedMonth.month < today.month);
     final hijriHeader = startHijri.hMonth == endHijri.hMonth
         ? '$startHMonth ${startHijri.hYear} هـ'
         : '$startHMonth - $endHMonth ${endHijri.hYear} هـ';
@@ -80,7 +99,10 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_right, color: AppColors.primary),
+                  icon: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.primary,
+                  ),
                   onPressed: () {
                     setState(() {
                       _displayedMonth = DateTime(
@@ -113,16 +135,20 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.chevron_left, color: AppColors.primary),
-                  onPressed: () {
-                    setState(() {
-                      _displayedMonth = DateTime(
-                        _displayedMonth.year,
-                        _displayedMonth.month + 1,
-                        1,
-                      );
-                    });
-                  },
+                  icon: const Icon(Icons.chevron_left),
+                  color: AppColors.primary,
+                  tooltip: 'الشهر التالي',
+                  onPressed: canGoNextMonth
+                      ? () {
+                          setState(() {
+                            _displayedMonth = DateTime(
+                              _displayedMonth.year,
+                              _displayedMonth.month + 1,
+                              1,
+                            );
+                          });
+                        }
+                      : null,
                 ),
               ],
             ),
@@ -171,74 +197,82 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
                   _displayedMonth.month,
                   day,
                 );
-                final hijri = HijriCalendar.fromDate(date);
+                final hijri = AppDateUtils.hijriOf(date, offsetDays: offset);
+                final isFuture = AppDateUtils.isFuture(date, now: today);
                 final isSelected = AppDateUtils.isSameDay(date, _selectedDate);
                 final isToday = AppDateUtils.isToday(date);
-                final isWhiteDay = hijri.hMonth != 9 &&
+                final isWhiteDay =
+                    hijri.hMonth != 9 &&
                     (hijri.hDay == 13 || hijri.hDay == 14 || hijri.hDay == 15);
-                final isMonThu = date.weekday == DateTime.monday ||
+                final isMonThu =
+                    date.weekday == DateTime.monday ||
                     date.weekday == DateTime.thursday;
 
-                return InkWell(
-                  onTap: () => Navigator.of(context).pop(date),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary
-                          : isToday
-                              ? AppColors.gold.withValues(alpha: 0.16)
-                              : AppColors.beigeLight,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
+                return Opacity(
+                  opacity: isFuture ? 0.35 : 1,
+                  child: InkWell(
+                    onTap: isFuture
+                        ? null
+                        : () => Navigator.of(context).pop(date),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.primaryDark
+                            ? AppColors.primary
                             : isToday
-                                ? AppColors.gold
-                                : Colors.transparent,
-                        width: 1.2,
+                            ? AppColors.gold.withValues(alpha: 0.16)
+                            : AppColors.beigeLight,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primaryDark
+                              : isToday
+                              ? AppColors.gold
+                              : Colors.transparent,
+                          width: 1.2,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '$day',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          '${hijri.hDay}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected
-                                ? AppColors.goldLight
-                                : isWhiteDay
-                                    ? const Color(0xFFE65100)
-                                    : AppColors.emerald,
-                          ),
-                        ),
-                        if (isWhiteDay || isMonThu)
-                          Container(
-                            width: 4,
-                            height: 4,
-                            margin: const EdgeInsets.only(top: 1),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$day',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
                               color: isSelected
                                   ? Colors.white
-                                  : isWhiteDay
-                                      ? const Color(0xFFE65100)
-                                      : AppColors.primaryLight,
+                                  : AppColors.textPrimary,
                             ),
                           ),
-                      ],
+                          Text(
+                            '${hijri.hDay}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected
+                                  ? AppColors.goldLight
+                                  : isWhiteDay
+                                  ? const Color(0xFFE65100)
+                                  : AppColors.emerald,
+                            ),
+                          ),
+                          if (isWhiteDay || isMonThu)
+                            Container(
+                              width: 4,
+                              height: 4,
+                              margin: const EdgeInsets.only(top: 1),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isSelected
+                                    ? Colors.white
+                                    : isWhiteDay
+                                    ? const Color(0xFFE65100)
+                                    : AppColors.primaryLight,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -254,14 +288,15 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
                   children: [
                     Text(
                       'أعلى: ميلادي',
-                      style:
-                          TextStyle(fontSize: 10, color: AppColors.textLight),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textLight,
+                      ),
                     ),
                     SizedBox(width: 8),
                     Text(
                       'أسفل: هجري',
-                      style:
-                          TextStyle(fontSize: 10, color: AppColors.emerald),
+                      style: TextStyle(fontSize: 10, color: AppColors.emerald),
                     ),
                   ],
                 ),

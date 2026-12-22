@@ -1,18 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
+import 'package:islamic_daily_tracker/core/services/settings_update_queue.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
+import 'package:islamic_daily_tracker/features/statistics/domain/commitment_calculator.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 import 'package:uuid/uuid.dart';
 
 // Selected Date State
 final selectedDateProvider = StateProvider<DateTime>((ref) {
+  return AppDateUtils.getDateOnly(DateTime.now());
+});
+
+/// Today's calendar date. Refreshed by MainShell on resume and at midnight so
+/// date-dependent providers (stats ranges, streaks) never go stale (#20).
+final todayProvider = StateProvider<DateTime>((ref) {
   return AppDateUtils.getDateOnly(DateTime.now());
 });
 
@@ -22,8 +30,25 @@ final appSettingsProvider = FutureProvider<AppSettings>((ref) async {
   return repo.getSettings();
 });
 
+/// User's Hijri day adjustment (-2..2) used by every Hijri computation (#23).
+final hijriOffsetProvider = Provider<int>((ref) {
+  return ref.watch(appSettingsProvider).value?.hijriAdjustment ?? 0;
+});
+
+/// Special fasting occasions (Ashura, Arafah, ...) honouring the Hijri offset.
+final specialFastingDayProvider = Provider<bool Function(DateTime)>((ref) {
+  final offset = ref.watch(hijriOffsetProvider);
+  return (date) =>
+      NotificationService.getSpecialFastingOccasion(
+        AppDateUtils.addDays(date, offset),
+      ) !=
+      null;
+});
+
 // Prayers for Selected Date
-final dailyPrayersProvider = FutureProvider.autoDispose<List<PrayerStatus>>((ref) async {
+final dailyPrayersProvider = FutureProvider.autoDispose<List<PrayerStatus>>((
+  ref,
+) async {
   final date = ref.watch(selectedDateProvider);
   final repo = ref.watch(prayerRepositoryProvider);
   final existing = await repo.getPrayersByDate(date);
@@ -43,7 +68,9 @@ final dailyPrayersProvider = FutureProvider.autoDispose<List<PrayerStatus>>((ref
 });
 
 // Active Worships (including Ramadan if Ramadan mode enabled)
-final activeWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((ref) async {
+final activeWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((
+  ref,
+) async {
   final repo = ref.watch(worshipRepositoryProvider);
   final settings = await ref.watch(appSettingsProvider.future);
   return repo.getAllWorships(
@@ -53,7 +80,9 @@ final activeWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((r
 });
 
 // Daily Records for Selected Date
-final dailyRecordsProvider = FutureProvider.autoDispose<List<DailyRecord>>((ref) async {
+final dailyRecordsProvider = FutureProvider.autoDispose<List<DailyRecord>>((
+  ref,
+) async {
   final date = ref.watch(selectedDateProvider);
   final repo = ref.watch(worshipRepositoryProvider);
   return repo.getRecordsByDate(date);
@@ -63,9 +92,13 @@ class HijriMonthlyWorshipStat {
   final int completedDays;
   final int sumValue;
 
+  /// Days of this Hijri month on which the worship applies (#22).
+  final int applicableDays;
+
   const HijriMonthlyWorshipStat({
     required this.completedDays,
     required this.sumValue,
+    required this.applicableDays,
   });
 }
 
@@ -84,43 +117,48 @@ class HijriMonthlySummary {
 // Hijri Monthly Stats Provider (calculated from 1st of current Hijri month)
 final hijriMonthlyStatsProvider =
     FutureProvider.autoDispose<HijriMonthlySummary>((ref) async {
-  final selectedDate = ref.watch(selectedDateProvider);
-  // Depend on dailyRecordsProvider so monthly stats refresh on any toggle/increment
-  ref.watch(dailyRecordsProvider);
+      final selectedDate = ref.watch(selectedDateProvider);
+      final offset = ref.watch(hijriOffsetProvider);
+      final isSpecial = ref.watch(specialFastingDayProvider);
+      // Depend on dailyRecordsProvider so monthly stats refresh on any toggle/increment
+      ref.watch(dailyRecordsProvider);
+      final worships = await ref.watch(activeWorshipsProvider.future);
 
-  final hijri = HijriCalendar.fromDate(selectedDate);
-  final daysInMonth = hijri.lengthOfMonth;
-  final monthStart = AppDateUtils.getDateOnly(
-    selectedDate.subtract(Duration(days: hijri.hDay - 1)),
-  );
-  final monthEnd = monthStart.add(Duration(days: daysInMonth - 1));
-  final monthName = (hijri.hMonth >= 1 && hijri.hMonth <= 12)
-      ? AppDateUtils.hijriMonthNames[hijri.hMonth - 1]
-      : hijri.longMonthName;
+      final hijri = AppDateUtils.hijriOf(selectedDate, offsetDays: offset);
+      final daysInMonth = hijri.lengthOfMonth;
+      final monthStart = AppDateUtils.addDays(selectedDate, -(hijri.hDay - 1));
+      final monthEnd = AppDateUtils.addDays(monthStart, daysInMonth - 1);
+      final monthName = AppDateUtils.hijriMonthName(hijri);
 
-  final repo = ref.watch(worshipRepositoryProvider);
-  final records = await repo.getRecordsByDateRange(monthStart, monthEnd);
+      final repo = ref.watch(worshipRepositoryProvider);
+      final records = await repo.getRecordsByDateRange(monthStart, monthEnd);
+      final index = CommitmentCalculator.indexRecords(records);
+      final days = AppDateUtils.daysInRange(monthStart, monthEnd);
+      final calc = CommitmentCalculator(
+        hijriOffset: offset,
+        isSpecialFastingDay: isSpecial,
+      );
 
-  final map = <String, ({int days, int sum})>{};
-  for (final r in records) {
-    final prev = map[r.worshipId] ?? (days: 0, sum: 0);
-    map[r.worshipId] = (
-      days: prev.days + (r.isCompleted ? 1 : 0),
-      sum: prev.sum + r.currentValue,
-    );
-  }
+      final byWorship = <String, HijriMonthlyWorshipStat>{};
+      for (final w in worships) {
+        final c = calc.forWorship(worship: w, days: days, recordIndex: index);
+        var sum = 0;
+        for (final r in records) {
+          if (r.worshipId == w.id) sum += r.currentValue;
+        }
+        byWorship[w.id] = HijriMonthlyWorshipStat(
+          completedDays: c.completedDays,
+          sumValue: sum,
+          applicableDays: c.applicableDays,
+        );
+      }
 
-  return HijriMonthlySummary(
-    monthName: monthName,
-    daysInMonth: daysInMonth,
-    byWorship: map.map(
-      (k, v) => MapEntry(
-        k,
-        HijriMonthlyWorshipStat(completedDays: v.days, sumValue: v.sum),
-      ),
-    ),
-  );
-});
+      return HijriMonthlySummary(
+        monthName: monthName,
+        daysInMonth: daysInMonth,
+        byWorship: byWorship,
+      );
+    });
 
 // Daily Completion Progress Calculator
 class DailyProgressSummary {
@@ -136,50 +174,57 @@ class DailyProgressSummary {
 }
 
 final dailyProgressProvider = Provider.autoDispose<DailyProgressSummary>((ref) {
-  final worshipsAsync = ref.watch(activeWorshipsProvider);
-  final recordsAsync = ref.watch(dailyRecordsProvider);
+  final worships = ref.watch(activeWorshipsProvider).value ?? [];
+  final records = ref.watch(dailyRecordsProvider).value ?? [];
+  final date = ref.watch(selectedDateProvider);
+  final calc = CommitmentCalculator(
+    hijriOffset: ref.watch(hijriOffsetProvider),
+    isSpecialFastingDay: ref.watch(specialFastingDayProvider),
+  );
 
-  final worships = worshipsAsync.value ?? [];
-  final records = recordsAsync.value ?? [];
-
-  if (worships.isEmpty) {
-    return const DailyProgressSummary(totalCount: 0, completedCount: 0, percentage: 0.0);
-  }
-
-  int completed = 0;
-  for (final w in worships) {
-    final record = records.firstWhere(
-      (r) => r.worshipId == w.id,
-      orElse: () => DailyRecord(id: '', worshipId: w.id, date: DateTime.now()),
+  final (completed, total) = calc.dayTotals(
+    worships: worships,
+    day: date,
+    recordIndex: CommitmentCalculator.indexRecords(records),
+  );
+  if (total == 0) {
+    return const DailyProgressSummary(
+      totalCount: 0,
+      completedCount: 0,
+      percentage: 0.0,
     );
-    if (record.isGoalMet) {
-      completed++;
-    }
   }
-
-  final double pct = (completed / worships.length) * 100.0;
+  final double pct = (completed / total) * 100.0;
   return DailyProgressSummary(
-    totalCount: worships.length,
+    totalCount: total,
     completedCount: completed,
     percentage: pct.clamp(0.0, 100.0),
   );
 });
 
-// Consecutive Days Streak Provider (matching screenshot 3)
-final consecutiveDaysStreakProvider = FutureProvider.autoDispose<int>((ref) async {
+// Consecutive Days Streak Provider
+final consecutiveDaysStreakProvider = FutureProvider.autoDispose<int>((
+  ref,
+) async {
   final prayerRepo = ref.watch(prayerRepositoryProvider);
-  final now = DateTime.now();
-  final today = AppDateUtils.getDateOnly(now);
+  final today = ref.watch(todayProvider);
+  ref.watch(dailyPrayersProvider); // refresh when prayers change
+
+  final start = AppDateUtils.addDays(today, -364);
+  final all = await prayerRepo.getPrayerStatsByDateRange(start, today);
+  final prayedDays = <String>{
+    for (final p in all)
+      if (p.state == PrayerState.onTime || p.state == PrayerState.late_)
+        AppDateUtils.dateToKey(p.date),
+  };
 
   int streak = 0;
   for (int i = 0; i < 365; i++) {
-    final d = today.subtract(Duration(days: i));
-    final prayers = await prayerRepo.getPrayersByDate(d);
-    final hasPrayed = prayers.any((p) => p.state == PrayerState.onTime || p.state == PrayerState.late_);
-    if (hasPrayed) {
+    final d = AppDateUtils.addDays(today, -i);
+    if (prayedDays.contains(AppDateUtils.dateToKey(d))) {
       streak++;
     } else {
-      if (i == 0) continue;
+      if (i == 0) continue; // today not logged yet: don't break the streak
       break;
     }
   }
@@ -193,9 +238,13 @@ class HomeActions {
 
   HomeActions(this._ref);
 
+  /// Logging is only allowed for today and past days (#12).
+  bool _isWritable(DateTime date) => !AppDateUtils.isFuture(date);
+
   Future<void> cyclePrayerStatus(PrayerStatus current) async {
     final repo = _ref.read(prayerRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
+    if (!_isWritable(date)) return;
 
     PrayerState nextState;
     switch (current.state) {
@@ -223,64 +272,115 @@ class HomeActions {
     _ref.invalidate(dailyPrayersProvider);
   }
 
-  Future<void> toggleBooleanWorship(WorshipModel worship, DailyRecord? currentRecord) async {
+  /// Worship writes run one at a time and always start from the stored
+  /// record, so quick repeated taps never compute from a stale value.
+  static Future<void> _writeChain = Future.value();
+
+  Future<void> _serialWrite(Future<void> Function() body) {
+    final next = _writeChain.then((_) => body());
+    _writeChain = next.catchError((_) {});
+    return next;
+  }
+
+  Future<DailyRecord?> _freshRecord(String worshipId, DateTime date) async {
+    final records = await _ref
+        .read(worshipRepositoryProvider)
+        .getRecordsByDate(date);
+    for (final r in records) {
+      if (r.worshipId == worshipId) return r;
+    }
+    return null;
+  }
+
+  Future<void> toggleBooleanWorship(
+    WorshipModel worship,
+    DailyRecord? staleRecord,
+  ) => _serialWrite(() async {
     final repo = _ref.read(worshipRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
+    if (!_isWritable(date)) return;
+    final currentRecord = await _freshRecord(worship.id, date);
     final isDone = !(currentRecord?.isCompleted ?? false);
 
-    final record = (currentRecord ?? DailyRecord(
-      id: _uuid.v4(),
-      worshipId: worship.id,
-      date: date,
-      targetValue: 1,
-    )).copyWith(
-      isCompleted: isDone,
-      currentValue: isDone ? 1 : 0,
-      targetValue: 1,
-    );
+    final record =
+        (currentRecord ??
+                DailyRecord(
+                  id: _uuid.v4(),
+                  worshipId: worship.id,
+                  date: date,
+                  targetValue: 1,
+                ))
+            .copyWith(
+              isCompleted: isDone,
+              currentValue: isDone ? 1 : 0,
+              targetValue: 1,
+            );
 
     await repo.saveRecord(record);
     _ref.invalidate(dailyRecordsProvider);
-  }
+  });
 
-  Future<void> incrementCounterWorship(WorshipModel worship, DailyRecord? currentRecord, {int delta = 1}) async {
+  /// One tap = [delta] of +/-1; long-press passes a bigger step. The value
+  /// never jumps over the target (see [CounterStep]).
+  Future<void> incrementCounterWorship(
+    WorshipModel worship,
+    DailyRecord? staleRecord, {
+    int delta = 1,
+  }) => _serialWrite(() async {
     final repo = _ref.read(worshipRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
-    final target = worship.target ?? 100;
+    if (!_isWritable(date)) return;
+    final currentRecord = await _freshRecord(worship.id, date);
+    final target = WorshipGoal.targetFor(worship);
     final currentVal = currentRecord?.currentValue ?? 0;
-    if (delta > 0 && currentVal >= target) return;
-    final newVal = (currentVal + delta).clamp(0, target);
-
-    final record = (currentRecord ?? DailyRecord(
-      id: _uuid.v4(),
-      worshipId: worship.id,
-      date: date,
-      targetValue: target,
-    )).copyWith(
-      currentValue: newVal,
-      targetValue: target,
-      isCompleted: newVal >= target,
+    final newVal = CounterStep.next(
+      current: currentVal,
+      target: target,
+      delta: delta,
     );
+    if (newVal == currentVal && currentRecord != null) return;
+
+    final record =
+        (currentRecord ??
+                DailyRecord(
+                  id: _uuid.v4(),
+                  worshipId: worship.id,
+                  date: date,
+                  targetValue: target,
+                ))
+            .copyWith(
+              currentValue: newVal,
+              targetValue: target,
+              isCompleted: newVal >= target,
+            );
 
     await repo.saveRecord(record);
     _ref.invalidate(dailyRecordsProvider);
-  }
+  });
 
-  Future<void> updateQuantityWorship(WorshipModel worship, DailyRecord? currentRecord, int value) async {
+  Future<void> updateQuantityWorship(
+    WorshipModel worship,
+    DailyRecord? currentRecord,
+    int value,
+  ) async {
     final repo = _ref.read(worshipRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
-    final target = worship.target ?? 20;
+    if (!_isWritable(date) || value < 0) return;
+    final target = WorshipGoal.targetFor(worship);
 
-    final record = (currentRecord ?? DailyRecord(
-      id: _uuid.v4(),
-      worshipId: worship.id,
-      date: date,
-      targetValue: target,
-    )).copyWith(
-      currentValue: value,
-      targetValue: target,
-      isCompleted: value >= target,
-    );
+    final record =
+        (currentRecord ??
+                DailyRecord(
+                  id: _uuid.v4(),
+                  worshipId: worship.id,
+                  date: date,
+                  targetValue: target,
+                ))
+            .copyWith(
+              currentValue: value,
+              targetValue: target,
+              isCompleted: value >= target,
+            );
 
     await repo.saveRecord(record);
     _ref.invalidate(dailyRecordsProvider);
@@ -290,19 +390,20 @@ class HomeActions {
     String prayerName, {
     required bool enabled,
   }) async {
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
     if (enabled) {
       await NotificationService().requestPermissions();
     }
-
-    final newEnabled = Map<String, bool>.from(current.prayerNotifEnabled);
-    newEnabled[prayerName] = enabled;
-
-    final updated = current.copyWith(prayerNotifEnabled: newEnabled);
-    await repo.saveAllSettings(updated);
-    await NotificationService().syncAllNotifications(updated);
+    final updated = await SettingsUpdateQueue.update(
+      _ref.read(settingsRepositoryProvider),
+      (current) => current.copyWith(
+        prayerNotifEnabled: {
+          ...current.prayerNotifEnabled,
+          prayerName: enabled,
+        },
+      ),
+    );
     _ref.invalidate(appSettingsProvider);
+    await NotificationService().syncAllNotifications(updated);
   }
 
   Future<void> updateLocation({
@@ -310,21 +411,43 @@ class HomeActions {
     required double longitude,
     required String locationName,
     bool? autoLocationEnabled,
+    String? calculationMethod,
   }) async {
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
-    final updated = current.copyWith(
-      latitude: latitude,
-      longitude: longitude,
-      locationName: locationName,
-      autoLocationEnabled: autoLocationEnabled ?? current.autoLocationEnabled,
+    final updated = await SettingsUpdateQueue.update(
+      _ref.read(settingsRepositoryProvider),
+      (current) => current.copyWith(
+        latitude: latitude,
+        longitude: longitude,
+        locationName: locationName,
+        autoLocationEnabled: autoLocationEnabled,
+        calculationMethod: calculationMethod,
+      ),
     );
-    await repo.saveAllSettings(updated);
-    await NotificationService().syncAllNotifications(updated);
     _ref.invalidate(appSettingsProvider);
+    await NotificationService().syncAllNotifications(updated);
   }
 
-  Future<bool> refreshAutoLocation({bool requestPermission = true}) async {
+  /// Detects the GPS location and saves it.
+  ///
+  /// [enableAuto] (defaults to [requestPermission], i.e. true for the
+  /// user-tapped GPS buttons) switches the app to automatic location. When
+  /// false (e.g. right after the permissions dialog) a manually chosen city
+  /// is respected: coordinates update only if auto-location is already on,
+  /// otherwise notifications are just re-synced. Returns true if the saved
+  /// location changed.
+  Future<bool> refreshAutoLocation({
+    bool requestPermission = true,
+    bool? enableAuto,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
+    final forceAuto = enableAuto ?? requestPermission;
+    if (!forceAuto) {
+      final current = await repo.getSettings();
+      if (!current.autoLocationEnabled) {
+        await NotificationService().syncAllNotifications(current);
+        return false;
+      }
+    }
     final detected = await PrayerTimeService.detectLocation(
       requestPermissionIfNeeded: requestPermission,
     );
@@ -333,7 +456,7 @@ class HomeActions {
       latitude: detected.lat,
       longitude: detected.lng,
       locationName: detected.name,
-      autoLocationEnabled: true,
+      autoLocationEnabled: forceAuto ? true : null,
     );
     return true;
   }
@@ -344,21 +467,20 @@ class HomeActions {
     bool? specialDays,
     String? time,
   }) async {
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
     if (monThu == true || whiteDays == true || specialDays == true) {
       await NotificationService().requestPermissions();
     }
-
-    final updated = current.copyWith(
-      fastingMonThuNotifEnabled: monThu,
-      fastingWhiteDaysNotifEnabled: whiteDays,
-      fastingSpecialDaysNotifEnabled: specialDays,
-      fastingNotifTime: time,
+    final updated = await SettingsUpdateQueue.update(
+      _ref.read(settingsRepositoryProvider),
+      (current) => current.copyWith(
+        fastingMonThuNotifEnabled: monThu,
+        fastingWhiteDaysNotifEnabled: whiteDays,
+        fastingSpecialDaysNotifEnabled: specialDays,
+        fastingNotifTime: time,
+      ),
     );
-    await repo.saveAllSettings(updated);
-    await NotificationService().syncAllNotifications(updated);
     _ref.invalidate(appSettingsProvider);
+    await NotificationService().syncAllNotifications(updated);
   }
 
   Future<void> updateAdhanSettings({
@@ -369,19 +491,19 @@ class HomeActions {
     String? customIqamaPath,
     String? customIqamaName,
   }) async {
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
-    final updated = current.copyWith(
-      adhanEnabled: adhanEnabled,
-      selectedAdhanKey: selectedAdhanKey,
-      customAdhanPath: customAdhanPath,
-      customAdhanName: customAdhanName,
-      customIqamaPath: customIqamaPath,
-      customIqamaName: customIqamaName,
+    final updated = await SettingsUpdateQueue.update(
+      _ref.read(settingsRepositoryProvider),
+      (current) => current.copyWith(
+        adhanEnabled: adhanEnabled,
+        selectedAdhanKey: selectedAdhanKey,
+        customAdhanPath: customAdhanPath,
+        customAdhanName: customAdhanName,
+        customIqamaPath: customIqamaPath,
+        customIqamaName: customIqamaName,
+      ),
     );
-    await repo.saveAllSettings(updated);
-    await NotificationService().syncAllNotifications(updated);
     _ref.invalidate(appSettingsProvider);
+    await NotificationService().syncAllNotifications(updated);
   }
 }
 

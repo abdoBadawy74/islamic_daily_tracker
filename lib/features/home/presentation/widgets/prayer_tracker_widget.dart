@@ -43,11 +43,15 @@ class PrayerTrackerWidget extends ConsumerWidget {
                   ),
                 ],
               ),
-              const Text(
-                'اضغط لتغيير الحالة',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textLight,
+              const Flexible(
+                child: Text(
+                  'اضغط لتغيير الحالة',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textLight,
+                  ),
                 ),
               ),
             ],
@@ -58,11 +62,17 @@ class PrayerTrackerWidget extends ConsumerWidget {
           prayersAsync.when(
             data: (prayers) {
               return Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: prayers.map((p) => _PrayerItem(
-                  prayer: p,
-                  onTap: () => homeActions.cyclePrayerStatus(p),
-                )).toList(),
+                children: prayers
+                    .map((p) => Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: _PrayerItem(
+                              prayer: p,
+                              onTap: () => homeActions.cyclePrayerStatus(p),
+                            ),
+                          ),
+                        ))
+                    .toList(),
               );
             },
             loading: () => const Center(
@@ -81,8 +91,10 @@ class PrayerTrackerWidget extends ConsumerWidget {
           const SizedBox(height: 10),
 
           // Legend for prayer states
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Wrap(
+            alignment: WrapAlignment.spaceAround,
+            spacing: 12,
+            runSpacing: 6,
             children: [
               _buildLegend(AppColors.onTime, 'في وقتها'),
               _buildLegend(AppColors.late_, 'متأخرة'),
@@ -131,7 +143,7 @@ class _PrayerItem extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: 58,
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           color: statusConfig.bgColor,
@@ -151,6 +163,8 @@ class _PrayerItem extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               prayer.prayerName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
@@ -160,6 +174,8 @@ class _PrayerItem extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               statusConfig.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 9,
                 color: statusConfig.textColor.withValues(alpha: 0.8),

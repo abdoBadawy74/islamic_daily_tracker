@@ -17,6 +17,11 @@ class DateHeaderWidget extends ConsumerWidget {
     final settingsAsync = ref.watch(appSettingsProvider);
     final userName = settingsAsync.value?.userName ?? '';
     final isToday = AppDateUtils.isToday(selectedDate);
+    final hijriOffset = ref.watch(hijriOffsetProvider);
+    // Future days cannot be logged (#12).
+    final canGoNext = !AppDateUtils.isFuture(
+      AppDateUtils.addDays(selectedDate, 1),
+    );
 
     return Container(
       decoration: const BoxDecoration(
@@ -70,7 +75,10 @@ class DateHeaderWidget extends ConsumerWidget {
                     MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
                 },
-                icon: const Icon(Icons.settings_outlined, color: AppColors.textOnPrimary),
+                icon: const Icon(
+                  Icons.settings_outlined,
+                  color: AppColors.textOnPrimary,
+                ),
                 tooltip: 'الإعدادات',
               ),
             ],
@@ -91,9 +99,13 @@ class DateHeaderWidget extends ConsumerWidget {
                 IconButton(
                   onPressed: () {
                     ref.read(selectedDateProvider.notifier).state =
-                        selectedDate.subtract(const Duration(days: 1));
+                        AppDateUtils.addDays(selectedDate, -1);
                   },
-                  icon: const Icon(Icons.chevron_right, color: AppColors.textOnPrimary, size: 28),
+                  icon: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textOnPrimary,
+                    size: 28,
+                  ),
                   tooltip: 'اليوم السابق',
                 ),
 
@@ -104,11 +116,14 @@ class DateHeaderWidget extends ConsumerWidget {
                     onTap: () async {
                       final picked = await showDialog<DateTime>(
                         context: context,
-                        builder: (_) =>
-                            DualCalendarDialog(initialDate: selectedDate),
+                        builder: (_) => DualCalendarDialog(
+                          initialDate: selectedDate,
+                          hijriOffset: hijriOffset,
+                        ),
                       );
-                      if (picked != null) {
-                        ref.read(selectedDateProvider.notifier).state = picked;
+                      if (picked != null && !AppDateUtils.isFuture(picked)) {
+                        ref.read(selectedDateProvider.notifier).state =
+                            AppDateUtils.getDateOnly(picked);
                       }
                     },
                     child: Padding(
@@ -130,7 +145,9 @@ class DateHeaderWidget extends ConsumerWidget {
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 1),
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.gold,
                                     borderRadius: BorderRadius.circular(6),
@@ -149,13 +166,18 @@ class DateHeaderWidget extends ConsumerWidget {
                               Icon(
                                 Icons.calendar_month_rounded,
                                 size: 14,
-                                color: AppColors.goldLight.withValues(alpha: 0.9),
+                                color: AppColors.goldLight.withValues(
+                                  alpha: 0.9,
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            AppDateUtils.formatHijriDate(selectedDate),
+                            AppDateUtils.formatHijriDate(
+                              selectedDate,
+                              offsetDays: hijriOffset,
+                            ),
                             style: const TextStyle(
                               color: AppColors.textOnPrimary,
                               fontSize: 13,
@@ -165,8 +187,9 @@ class DateHeaderWidget extends ConsumerWidget {
                           Text(
                             AppDateUtils.formatGregorianDate(selectedDate),
                             style: TextStyle(
-                              color: AppColors.textOnPrimary
-                                  .withValues(alpha: 0.75),
+                              color: AppColors.textOnPrimary.withValues(
+                                alpha: 0.75,
+                              ),
                               fontSize: 11,
                             ),
                           ),
@@ -178,11 +201,19 @@ class DateHeaderWidget extends ConsumerWidget {
 
                 // Next Day
                 IconButton(
-                  onPressed: () {
-                    ref.read(selectedDateProvider.notifier).state =
-                        selectedDate.add(const Duration(days: 1));
-                  },
-                  icon: const Icon(Icons.chevron_left, color: AppColors.textOnPrimary, size: 28),
+                  onPressed: canGoNext
+                      ? () {
+                          ref.read(selectedDateProvider.notifier).state =
+                              AppDateUtils.addDays(selectedDate, 1);
+                        }
+                      : null,
+                  icon: Icon(
+                    Icons.chevron_left,
+                    color: canGoNext
+                        ? AppColors.textOnPrimary
+                        : AppColors.textOnPrimary.withValues(alpha: 0.3),
+                    size: 28,
+                  ),
                   tooltip: 'اليوم التالي',
                 ),
               ],
@@ -198,7 +229,11 @@ class DateHeaderWidget extends ConsumerWidget {
                   ref.read(selectedDateProvider.notifier).state =
                       AppDateUtils.getDateOnly(DateTime.now());
                 },
-                icon: const Icon(Icons.today, size: 16, color: AppColors.goldLight),
+                icon: const Icon(
+                  Icons.today,
+                  size: 16,
+                  color: AppColors.goldLight,
+                ),
                 label: const Text(
                   'العودة لليوم الحالي',
                   style: TextStyle(color: AppColors.goldLight, fontSize: 12),

@@ -63,11 +63,11 @@ class PrayerHabitGrid extends ConsumerWidget {
           gridAsync.when(
             data: (days) {
               final prayerKeys = [
-                {'name': 'فجر'},
-                {'name': 'ظهر'},
-                {'name': 'عصر'},
-                {'name': 'مغرب'},
-                {'name': 'عشاء'},
+                {'name': 'فجر', 'key': 'الفجر'},
+                {'name': 'ظهر', 'key': 'الظهر'},
+                {'name': 'عصر', 'key': 'العصر'},
+                {'name': 'مغرب', 'key': 'المغرب'},
+                {'name': 'عشاء', 'key': 'العشاء'},
               ];
 
               return Column(
@@ -117,7 +117,7 @@ class PrayerHabitGrid extends ConsumerWidget {
 
                           // 5 Prayer Cells
                           ...prayerKeys.map((pk) {
-                            final state = day.prayers[pk['name']];
+                            final state = day.prayers[pk['key']];
                             return Expanded(
                               child: _buildPrayerCell(state, isToday),
                             );

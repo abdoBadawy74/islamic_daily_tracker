@@ -76,11 +76,12 @@ class StatisticsScreen extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      selectedPeriod == StatsPeriod.week
-                          ? 'آخر 7 أيام'
-                          : selectedPeriod == StatsPeriod.month
-                              ? 'آخر 30 يوم'
-                              : 'فترة مخصصة',
+                      switch (selectedPeriod) {
+                        StatsPeriod.today => 'اليوم',
+                        StatsPeriod.week => 'آخر 7 أيام',
+                        StatsPeriod.month => 'آخر 30 يوم',
+                        StatsPeriod.custom => 'فترة مخصصة',
+                      },
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ],

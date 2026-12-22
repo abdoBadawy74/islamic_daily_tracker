@@ -9,7 +9,10 @@ import 'package:islamic_daily_tracker/features/home/presentation/screens/prayer_
 import 'package:islamic_daily_tracker/features/home/presentation/screens/quran_dhikr_category_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/date_header_widget.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_times_banner_widget.dart';
+import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_tracker_widget.dart';
+import 'package:islamic_daily_tracker/features/home/presentation/widgets/quick_stats_shortcuts_widget.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -26,12 +29,19 @@ class HomeScreen extends ConsumerWidget {
       (w) => const ['quran', 'azkar', 'dua', 'dhikr'].contains(w.category),
     );
     final selectedDate = ref.watch(selectedDateProvider);
+    final hijriOffset = ref.watch(hijriOffsetProvider);
+    final isSpecial = ref.watch(specialFastingDayProvider);
     final fastingCount = _countDone(
       worships,
       records,
       (w) =>
           w.category == 'fasting' &&
-          FastingCategoryScreen.shouldShowFastingWorship(w.name, selectedDate),
+          WorshipSchedule.visibleInFastingScreen(
+            w,
+            selectedDate,
+            hijriOffset: hijriOffset,
+            isSpecialFastingDay: isSpecial,
+          ),
     );
     final otherCount = _countDone(
       worships,
@@ -46,6 +56,7 @@ class HomeScreen extends ConsumerWidget {
           ref.invalidate(dailyPrayersProvider);
           ref.invalidate(activeWorshipsProvider);
           ref.invalidate(dailyRecordsProvider);
+          ref.invalidate(appSettingsProvider);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -59,6 +70,12 @@ class HomeScreen extends ConsumerWidget {
 
               // Prayers & Shuruq times banner
               const PrayerTimesBannerWidget(),
+
+              // The five fard prayers (#3): tap to cycle the status.
+              const PrayerTrackerWidget(),
+
+              // Statistics / history / worship management entry points (#3).
+              const QuickStatsShortcutsWidget(),
 
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 12, 20, 10),
@@ -75,6 +92,9 @@ class HomeScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: GridView.count(
+                  // Without an explicit padding the grid inherits the
+                  // MediaQuery top inset, which caused a large empty gap.
+                  padding: EdgeInsets.zero,
                   crossAxisCount: 2,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -159,7 +179,7 @@ class HomeScreen extends ConsumerWidget {
             (r) => r?.worshipId == w.id,
             orElse: () => null,
           );
-      if (rec?.isGoalMet ?? false) done++;
+      if (WorshipGoal.isMet(w, rec)) done++;
     }
     return (done, items.length);
   }

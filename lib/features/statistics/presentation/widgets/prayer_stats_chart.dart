@@ -19,12 +19,20 @@ class PrayerStatsChart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               const Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.mosque_outlined, color: AppColors.primary, size: 20),
+                  Icon(
+                    Icons.mosque_outlined,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
                   SizedBox(width: 8),
                   Text(
                     'إحصائيات الصلوات المفروضة',
@@ -37,13 +45,16 @@ class PrayerStatsChart extends StatelessWidget {
                 ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'التزام: ${stats.onTimePercentage.toStringAsFixed(1)}%',
+                  'في وقتها: ${stats.onTimePercentage.toStringAsFixed(0)}% من ${stats.totalRecorded} مسجّلة',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -121,17 +132,36 @@ class PrayerStatsChart extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.beigeDark.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: AppColors.beigeDark.withValues(alpha: 0.5),
+                ),
               ),
               child: Column(
                 children: [
-                  _buildStatRow('الصلوات في وقتها', '${stats.onTimeCount}', AppColors.onTime),
+                  _buildStatRow(
+                    'الصلوات في وقتها',
+                    '${stats.onTimeCount}',
+                    AppColors.onTime,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('الصلوات المتأخرة', '${stats.lateCount}', AppColors.late_),
+                  _buildStatRow(
+                    'الصلوات المتأخرة',
+                    '${stats.lateCount}',
+                    AppColors.late_,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('الصلوات الفائتة', '${stats.missedCount}', AppColors.missed),
+                  _buildStatRow(
+                    'الصلوات الفائتة',
+                    '${stats.missedCount}',
+                    AppColors.missed,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('إجمالي الصلوات المسجلة', '${stats.totalRecorded}', AppColors.textPrimary, isBold: true),
+                  _buildStatRow(
+                    'إجمالي الصلوات المسجلة',
+                    '${stats.totalRecorded}',
+                    AppColors.textPrimary,
+                    isBold: true,
+                  ),
                 ],
               ),
             ),
@@ -141,7 +171,12 @@ class PrayerStatsChart extends StatelessWidget {
     );
   }
 
-  Widget _buildStatRow(String label, String value, Color color, {bool isBold = false}) {
+  Widget _buildStatRow(
+    String label,
+    String value,
+    Color color, {
+    bool isBold = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(

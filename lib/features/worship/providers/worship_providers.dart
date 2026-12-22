@@ -19,6 +19,9 @@ final filteredWorshipsProvider = Provider.autoDispose<List<WorshipModel>>((ref) 
 
   final list = allAsync.value ?? [];
   if (cat == null || cat.isEmpty) return list;
+  if (cat == 'azkar') {
+    return list.where((w) => w.category == 'azkar' || w.category == 'dhikr').toList();
+  }
   return list.where((w) => w.category == cat).toList();
 });
 

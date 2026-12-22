@@ -6,6 +6,7 @@ import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 import 'package:islamic_daily_tracker/features/worship/providers/worship_providers.dart';
 
@@ -26,7 +27,8 @@ class DailyWorshipCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final homeActions = ref.read(homeActionsProvider);
-    final isDone = record?.isGoalMet ?? false;
+    // Goal is evaluated against the worship's CURRENT target/type (#21).
+    final isDone = WorshipGoal.isMet(worship, record);
     final catColor = WorshipIcons.getCategoryColor(worship.category);
     final iconData = WorshipIcons.getIcon(worship.iconName);
     final monthly = ref.watch(hijriMonthlyStatsProvider).value;
@@ -34,13 +36,15 @@ class DailyWorshipCard extends ConsumerWidget {
 
     String? monthlyLabel;
     if (monthly != null) {
+      // Only days on which this worship applies count (#22).
+      final applicableDays = stat?.applicableDays ?? monthly.daysInMonth;
       if (worship.type == WorshipType.boolean_) {
         final daysDone = stat?.completedDays ?? 0;
         monthlyLabel =
-            'شهر ${monthly.monthName}: $daysDone / ${monthly.daysInMonth} يوم';
+            'شهر ${monthly.monthName}: $daysDone / $applicableDays يوم';
       } else {
-        final dailyTarget = worship.target ?? 1;
-        final monthTarget = dailyTarget * monthly.daysInMonth;
+        final dailyTarget = WorshipGoal.targetFor(worship);
+        final monthTarget = dailyTarget * applicableDays;
         final sum = stat?.sumValue ?? 0;
         monthlyLabel = 'شهر ${monthly.monthName}: $sum / $monthTarget';
       }
@@ -107,8 +111,10 @@ class DailyWorshipCard extends ConsumerWidget {
           _buildActionWidget(context, homeActions),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, size: 18, color: AppColors.textLight),
+            tooltip: 'خيارات',
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
+            // Keep a 44pt hit area while the icon stays small.
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
             onSelected: (value) {
               if (value == 'edit') {
                 showDialog(
@@ -172,35 +178,42 @@ class DailyWorshipCard extends ConsumerWidget {
 
       case WorshipType.counter:
         final current = record?.currentValue ?? 0;
-        final target = worship.target ?? 5;
-        final step = target <= 12 ? 1 : 10;
+        final target = WorshipGoal.targetFor(worship);
+        final bigStep = CounterStep.bigStepFor(target);
         final isGoalMet = current >= target;
+        final canAdd = current < target;
 
-        return Container(
-          decoration: BoxDecoration(
-            color: isGoalMet
-                ? AppColors.primary.withValues(alpha: 0.1)
-                : AppColors.beigeDark.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isGoalMet ? AppColors.primary : AppColors.beigeDark,
-              width: 1.2,
+        // Visual pill stays compact; the +/- hit areas are 44x44 (UX).
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(
+                  color: isGoalMet
+                      ? AppColors.primary.withValues(alpha: 0.1)
+                      : AppColors.beigeDark.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isGoalMet ? AppColors.primary : AppColors.beigeDark,
+                    width: 1.2,
+                  ),
+                ),
+              ),
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: current > 0
-                    ? () => homeActions.incrementCounterWorship(
-                          worship,
-                          record,
-                          delta: -step,
-                        )
-                    : null,
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _HitTarget(
+                  tooltip: 'إنقاص',
+                  onTap: current > 0
+                      ? () => homeActions.incrementCounterWorship(
+                            worship,
+                            record,
+                            delta: -1,
+                          )
+                      : null,
                   child: Icon(
                     Icons.remove,
                     size: 16,
@@ -209,10 +222,7 @@ class DailyWorshipCard extends ConsumerWidget {
                         : AppColors.textLight.withValues(alpha: 0.4),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
+                Text(
                   '$current / $target',
                   style: TextStyle(
                     fontSize: 12,
@@ -220,33 +230,40 @@ class DailyWorshipCard extends ConsumerWidget {
                     color: isGoalMet ? AppColors.primaryDark : AppColors.textPrimary,
                   ),
                 ),
-              ),
-              InkWell(
-                onTap: current < target
-                    ? () => homeActions.incrementCounterWorship(
-                          worship,
-                          record,
-                          delta: step,
-                        )
-                    : null,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: isGoalMet
-                        ? AppColors.primary.withValues(alpha: 0.45)
-                        : AppColors.primaryLight,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.add,
-                    size: 14,
-                    color: AppColors.textOnPrimary,
+                _HitTarget(
+                  tooltip: bigStep != null ? 'زيادة (اضغط مطولاً: +$bigStep)' : 'زيادة',
+                  onTap: canAdd
+                      ? () => homeActions.incrementCounterWorship(
+                            worship,
+                            record,
+                            delta: 1,
+                          )
+                      : null,
+                  onLongPress: canAdd && bigStep != null
+                      ? () => homeActions.incrementCounterWorship(
+                            worship,
+                            record,
+                            delta: bigStep,
+                          )
+                      : null,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: isGoalMet
+                          ? AppColors.primary.withValues(alpha: 0.45)
+                          : AppColors.primaryLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add,
+                      size: 14,
+                      color: AppColors.textOnPrimary,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         );
 
       case WorshipType.quantity:
@@ -287,37 +304,134 @@ class DailyWorshipCard extends ConsumerWidget {
     HomeActions homeActions,
     int initialValue,
   ) {
-    final controller = TextEditingController(text: initialValue.toString());
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('تسجيل إنجاز: ${worship.name}'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText:
-                worship.type == WorshipType.quantity ? 'عدد الأرباع' : 'عدد الدقائق',
-            suffixText:
-                worship.type == WorshipType.quantity ? 'ربع' : 'دقيقة',
-          ),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text) ?? 0;
-              homeActions.updateQuantityWorship(worship, record, val);
-              Navigator.pop(ctx);
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
+      builder: (_) => _QuantityDialog(
+        worship: worship,
+        initialValue: initialValue,
+        onSave: (val) => homeActions.updateQuantityWorship(worship, record, val),
       ),
+    );
+  }
+}
+
+/// 44x44 tap area around a small visual (iOS HIG / Material min target).
+class _HitTarget extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String tooltip;
+
+  const _HitTarget({
+    required this.child,
+    required this.onTap,
+    required this.tooltip,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        radius: 22,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quantity / duration entry with validation (#14): accepts Arabic-Indic and
+/// Persian digits, rejects empty/negative/too-large values with an inline
+/// error instead of silently saving 0, and disposes its controller.
+class _QuantityDialog extends StatefulWidget {
+  final WorshipModel worship;
+  final int initialValue;
+  final Future<void> Function(int value) onSave;
+
+  const _QuantityDialog({
+    required this.worship,
+    required this.initialValue,
+    required this.onSave,
+  });
+
+  @override
+  State<_QuantityDialog> createState() => _QuantityDialogState();
+}
+
+class _QuantityDialogState extends State<_QuantityDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+  bool _saving = false;
+
+  bool get _isQuantity => widget.worship.type == WorshipType.quantity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final result = WorshipInputRules.validateQuantity(
+      _controller.text,
+      max: WorshipGoal.maxEntryFor(widget.worship),
+    );
+    if (!result.isValid) {
+      setState(() => _error = result.error);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    await widget.onSave(result.value!);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final target = WorshipGoal.targetFor(widget.worship);
+    return AlertDialog(
+      title: Text('تسجيل إنجاز: ${widget.worship.name}'),
+      content: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: _isQuantity ? 'عدد الأرباع' : 'عدد الدقائق',
+          suffixText: _isQuantity ? 'ربع' : 'دقيقة',
+          helperText: 'الهدف اليومي: $target',
+          errorText: _error,
+        ),
+        autofocus: true,
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _submit,
+          child: const Text('حفظ'),
+        ),
+      ],
     );
   }
 }
