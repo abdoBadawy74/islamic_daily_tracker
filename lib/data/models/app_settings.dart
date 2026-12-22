@@ -25,6 +25,17 @@ class AppSettings {
   final String customIqamaPath;
   final String customIqamaName;
 
+  // Prayer-time calculation & Hijri adjustment
+  /// One of: egyptian, ummAlQura, muslimWorldLeague, karachi, northAmerica,
+  /// dubai, kuwait, qatar, singapore, turkey, moonsightingCommittee.
+  final String calculationMethod;
+  /// 'shafi' or 'hanafi' (affects Asr only).
+  final String madhab;
+  /// Days added to the computed Umm al-Qura Hijri date (-2..2) for moon-sighting countries.
+  final int hijriAdjustment;
+  /// True once the user dismissed or completed the in-app permissions prompt.
+  final bool permissionsPromptHandled;
+
   static const Map<String, bool> defaultPrayerNotifEnabled = {
     'الفجر': true,
     'الظهر': true,
@@ -53,6 +64,10 @@ class AppSettings {
     this.customAdhanName = '',
     this.customIqamaPath = '',
     this.customIqamaName = '',
+    this.calculationMethod = 'egyptian',
+    this.madhab = 'shafi',
+    this.hijriAdjustment = 0,
+    this.permissionsPromptHandled = false,
   });
 
   AppSettings copyWith({
@@ -75,6 +90,10 @@ class AppSettings {
     String? customAdhanName,
     String? customIqamaPath,
     String? customIqamaName,
+    String? calculationMethod,
+    String? madhab,
+    int? hijriAdjustment,
+    bool? permissionsPromptHandled,
   }) {
     return AppSettings(
       userName: userName ?? this.userName,
@@ -99,6 +118,11 @@ class AppSettings {
       customAdhanName: customAdhanName ?? this.customAdhanName,
       customIqamaPath: customIqamaPath ?? this.customIqamaPath,
       customIqamaName: customIqamaName ?? this.customIqamaName,
+      calculationMethod: calculationMethod ?? this.calculationMethod,
+      madhab: madhab ?? this.madhab,
+      hijriAdjustment: hijriAdjustment ?? this.hijriAdjustment,
+      permissionsPromptHandled:
+          permissionsPromptHandled ?? this.permissionsPromptHandled,
     );
   }
 
@@ -122,6 +146,10 @@ class AppSettings {
       'custom_adhan_name': customAdhanName,
       'custom_iqama_path': customIqamaPath,
       'custom_iqama_name': customIqamaName,
+      'calculation_method': calculationMethod,
+      'madhab': madhab,
+      'hijri_adjustment': hijriAdjustment.toString(),
+      'permissions_prompt_handled': permissionsPromptHandled ? '1' : '0',
     };
 
     for (final name in defaultPrayerNotifEnabled.keys) {
@@ -158,6 +186,11 @@ class AppSettings {
       customAdhanName: map['custom_adhan_name'] ?? '',
       customIqamaPath: map['custom_iqama_path'] ?? '',
       customIqamaName: map['custom_iqama_name'] ?? '',
+      calculationMethod: map['calculation_method'] ?? 'egyptian',
+      madhab: map['madhab'] ?? 'shafi',
+      hijriAdjustment:
+          (int.tryParse(map['hijri_adjustment'] ?? '0') ?? 0).clamp(-2, 2),
+      permissionsPromptHandled: map['permissions_prompt_handled'] == '1',
     );
   }
 }
