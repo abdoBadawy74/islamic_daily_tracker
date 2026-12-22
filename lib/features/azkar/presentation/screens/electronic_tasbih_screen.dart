@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
@@ -88,22 +89,23 @@ class _ElectronicTasbihScreenState
         if (active != null && _dhikrList.contains(active)) {
           _activeDhikr = active;
         }
-        _totalSessionCount =
-            saved.totalDate == _todayStr() ? saved.todayTotal : 0;
+        _totalSessionCount = saved.totalDate == _todayStr()
+            ? saved.todayTotal
+            : 0;
       }
       _loaded = true;
     });
   }
 
   TasbihState _snapshot() => TasbihState(
-        counter: _counter,
-        target: _target,
-        activeDhikr: _activeDhikr,
-        hapticEnabled: _hapticEnabled,
-        customDhikr: List.unmodifiable(_customDhikr),
-        todayTotal: _totalSessionCount,
-        totalDate: _todayStr(),
-      );
+    counter: _counter,
+    target: _target,
+    activeDhikr: _activeDhikr,
+    hapticEnabled: _hapticEnabled,
+    customDhikr: List.unmodifiable(_customDhikr),
+    todayTotal: _totalSessionCount,
+    totalDate: _todayStr(),
+  );
 
   /// Debounced save so rapid taps don't hammer the database.
   void _persist() {
@@ -248,14 +250,23 @@ class _ElectronicTasbihScreenState
             children: [
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Text('حدد الهدف للذكر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                child: Text(
+                  'حدد الهدف للذكر',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
               ),
               const SizedBox(height: 8),
               ...targets.map((t) {
                 final isSelected = _target == t;
                 return ListTile(
                   title: Text(t == 0 ? 'مفتوح (بدون هدف محدد)' : '$t مرة'),
-                  trailing: isSelected ? const Icon(Icons.check, color: AppColors.emerald) : null,
+                  trailing: isSelected
+                      ? const FaIcon(
+                          FontAwesomeIcons.check,
+                          size: 16,
+                          color: AppColors.emerald,
+                        )
+                      : null,
                   onTap: () {
                     _update(() => _target = t);
                     Navigator.pop(context);
@@ -272,279 +283,306 @@ class _ElectronicTasbihScreenState
   @override
   Widget build(BuildContext context) {
     final progress = _target > 0 ? (_counter / _target).clamp(0.0, 1.0) : 0.0;
+    final reached = _target > 0 && _counter >= _target;
 
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        foregroundColor: AppColors.textPrimary,
-        title: const Text(
-          'المسبحة الإلكترونية',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        centerTitle: true,
+        title: const Text('المسبحة الإلكترونية'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.receipt_long_rounded, color: AppColors.textPrimary),
-            tooltip: 'إجمالي التسبيحات اليوم',
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('إجمالي تسبيحات اليوم: $_totalSessionCount تسبيحة'),
-                  backgroundColor: AppColors.primary,
-                ),
-              );
-            },
+            key: const ValueKey('tasbih_add_dhikr'),
+            icon: const FaIcon(FontAwesomeIcons.plus, size: 18),
+            tooltip: 'إضافة ذكر جديد',
+            onPressed: _addNewDhikr,
           ),
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Ring scales with the available space so nothing overflows on
+            // small screens or with large text.
+            final ringSize = (constraints.maxHeight * 0.36)
+                .clamp(150.0, 240.0)
+                .clamp(0.0, constraints.maxWidth - 64);
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const SizedBox(height: 8),
+                    _buildDhikrChips(),
+                    const SizedBox(height: 16),
 
-            // 1. Horizontal Dhikr Selector Chips (as seen in Screenshot 4)
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  // Add custom Dhikr Button
-                  GestureDetector(
-                    onTap: _addNewDhikr,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      margin: const EdgeInsets.only(left: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.emerald,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.add, color: Colors.white, size: 22),
-                    ),
-                  ),
-
-                  // Dhikr list chips
-                  ..._dhikrList.map((d) {
-                    final isSelected = d == _activeDhikr;
-                    return GestureDetector(
-                      onTap: () {
-                        if (d == _activeDhikr) return;
-                        _update(() {
-                          _activeDhikr = d;
-                          _counter = 0;
-                        });
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.emerald : Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected ? AppColors.emerald : Colors.grey.shade300,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            d,
-                            style: TextStyle(
-                              color: isSelected ? Colors.white : AppColors.textPrimary,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-
-            const Spacer(flex: 2),
-
-            // 2. Large Counter Display with - and + Buttons
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Decrement Button
-                  IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.emerald.withValues(alpha: 0.15),
-                      foregroundColor: AppColors.emerald,
-                      padding: const EdgeInsets.all(12),
-                    ),
-                    icon: const Icon(Icons.remove, size: 28),
-                    onPressed: _decrement,
-                  ),
-
-                  // Big bold counter number
-                  Text(
-                    '$_counter',
-                    style: const TextStyle(
-                      fontSize: 82,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF111827),
-                      letterSpacing: -1.5,
-                      fontFamily: 'sans-serif',
-                    ),
-                  ),
-
-                  // Increment manual button
-                  IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.emerald.withValues(alpha: 0.15),
-                      foregroundColor: AppColors.emerald,
-                      padding: const EdgeInsets.all(12),
-                    ),
-                    icon: const Icon(Icons.add, size: 28),
-                    onPressed: _increment,
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // 3. Active Dhikr Label
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                _activeDhikr,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-
-            const Spacer(flex: 2),
-
-            // 4. Large Circular Tap Button with Ring Indicator (matching Screenshot 4)
-            Center(
-              child: GestureDetector(
-                onTap: _increment,
-                child: SizedBox(
-                  width: 240,
-                  height: 240,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Progress Ring
-                      SizedBox(
-                        width: 240,
-                        height: 240,
-                        child: CircularProgressIndicator(
-                          value: _target > 0 ? progress : 0.0,
-                          strokeWidth: 6,
-                          backgroundColor: Colors.grey.shade200,
-                          color: AppColors.primary,
-                        ),
-                      ),
-
-                      // Emerald Center Touch Button
-                      Container(
-                        width: 210,
-                        height: 210,
-                        decoration: BoxDecoration(
-                          color: AppColors.emerald,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.emerald.withValues(alpha: 0.35),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.touch_app_rounded,
-                            size: 64,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            const Spacer(flex: 3),
-
-            // 5. Bottom Controls Bar (Haptic / Target Pill / Reset)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Haptic / Vibration Toggle
-                  IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      backgroundColor: _hapticEnabled
-                          ? AppColors.emerald.withValues(alpha: 0.15)
-                          : Colors.grey.shade100,
-                      foregroundColor: _hapticEnabled ? AppColors.emerald : Colors.grey,
-                      padding: const EdgeInsets.all(12),
-                    ),
-                    icon: Icon(
-                      _hapticEnabled ? Icons.vibration_rounded : Icons.smartphone_rounded,
-                      size: 22,
-                    ),
-                    tooltip: 'الاهتزاز عند التسبيح',
-                    onPressed: () {
-                      _update(() => _hapticEnabled = !_hapticEnabled);
-                    },
-                  ),
-
-                  // Target Selector Pill (e.g. 100)
-                  InkWell(
-                    onTap: _selectTarget,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.emerald,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                    // Active dhikr + big counter
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Text(
-                        _target == 0 ? 'مفتوح' : '$_target',
+                        _activeDhikr,
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: Colors.white,
+                          fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                          color: AppColors.primaryDark,
+                          height: 1.6,
                         ),
                       ),
                     ),
-                  ),
-
-                  // Reset Button (↺)
-                  IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.grey.shade100,
-                      foregroundColor: AppColors.textPrimary,
-                      padding: const EdgeInsets.all(12),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _roundButton(
+                          key: const ValueKey('tasbih_decrement'),
+                          icon: FontAwesomeIcons.minus,
+                          tooltip: 'إنقاص واحد',
+                          onPressed: _counter > 0 ? _decrement : null,
+                        ),
+                        const SizedBox(width: 24),
+                        Flexible(
+                          child: FittedBox(
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 150),
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(opacity: anim, child: child),
+                              child: Text(
+                                '$_counter',
+                                key: ValueKey(_counter),
+                                style: TextStyle(
+                                  fontSize: 72,
+                                  fontWeight: FontWeight.bold,
+                                  color: reached
+                                      ? AppColors.emerald
+                                      : AppColors.textPrimary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        _roundButton(
+                          key: const ValueKey('tasbih_increment'),
+                          icon: FontAwesomeIcons.plus,
+                          tooltip: 'زيادة واحد',
+                          onPressed: _increment,
+                        ),
+                      ],
                     ),
-                    icon: const Icon(Icons.refresh_rounded, size: 24),
-                    tooltip: 'إعادة ضبط العداد',
-                    onPressed: _reset,
-                  ),
-                ],
+                    Text(
+                      _target > 0
+                          ? 'الهدف $_target • المتبقي ${(_target - _counter).clamp(0, _target)}'
+                          : 'بدون هدف محدد',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Big tap ring
+                    Semantics(
+                      button: true,
+                      label: 'تسبيح',
+                      child: GestureDetector(
+                        key: const ValueKey('tasbih_tap_ring'),
+                        onTap: _increment,
+                        child: SizedBox(
+                          width: ringSize,
+                          height: ringSize,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SizedBox.expand(
+                                child: CircularProgressIndicator(
+                                  value: _target > 0 ? progress : 0.0,
+                                  strokeWidth: 8,
+                                  strokeCap: StrokeCap.round,
+                                  backgroundColor: AppColors.beigeDark
+                                      .withValues(alpha: 0.6),
+                                  color: reached
+                                      ? AppColors.gold
+                                      : AppColors.primary,
+                                ),
+                              ),
+                              Container(
+                                width: ringSize - 28,
+                                height: ringSize - 28,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      AppColors.primary,
+                                      AppColors.primaryDark,
+                                    ],
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primaryDark.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Center(
+                                  child: FaIcon(
+                                    FontAwesomeIcons.fingerprint,
+                                    size: ringSize * 0.22,
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Bottom controls
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                      child: Row(
+                        children: [
+                          _roundButton(
+                            key: const ValueKey('tasbih_haptic_toggle'),
+                            icon: FontAwesomeIcons.mobileScreenButton,
+                            tooltip: _hapticEnabled
+                                ? 'إيقاف الاهتزاز'
+                                : 'تفعيل الاهتزاز',
+                            active: _hapticEnabled,
+                            onPressed: () =>
+                                _update(() => _hapticEnabled = !_hapticEnabled),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                OutlinedButton.icon(
+                                  key: const ValueKey('tasbih_target'),
+                                  onPressed: _selectTarget,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const FaIcon(
+                                    FontAwesomeIcons.bullseye,
+                                    size: 14,
+                                  ),
+                                  label: Text(
+                                    _target == 0
+                                        ? 'الهدف: مفتوح'
+                                        : 'الهدف: $_target',
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'إجمالي اليوم: $_totalSessionCount',
+                                  key: const ValueKey('tasbih_today_total'),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          _roundButton(
+                            key: const ValueKey('tasbih_reset'),
+                            icon: FontAwesomeIcons.rotateLeft,
+                            tooltip: 'إعادة ضبط العداد',
+                            onPressed: _reset,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _roundButton({
+    required Key key,
+    required FaIconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    bool active = true,
+  }) {
+    return IconButton.filledTonal(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        backgroundColor: active
+            ? AppColors.primary.withValues(alpha: 0.12)
+            : AppColors.beigeDark.withValues(alpha: 0.5),
+        foregroundColor: active ? AppColors.primary : AppColors.textLight,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: FaIcon(icon, size: 18),
+    );
+  }
+
+  Widget _buildDhikrChips() {
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        key: const ValueKey('tasbih_dhikr_chips'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          for (final d in _dhikrList)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                label: Text(d),
+                selected: d == _activeDhikr,
+                showCheckmark: false,
+                selectedColor: AppColors.primary,
+                backgroundColor: AppColors.cardBg,
+                side: BorderSide(
+                  color: d == _activeDhikr
+                      ? AppColors.primary
+                      : AppColors.beigeDark,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                labelStyle: TextStyle(
+                  color: d == _activeDhikr
+                      ? AppColors.textOnPrimary
+                      : AppColors.textPrimary,
+                  fontWeight: d == _activeDhikr
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                ),
+                onSelected: (_) {
+                  if (d == _activeDhikr) return;
+                  _update(() {
+                    _activeDhikr = d;
+                    _counter = 0;
+                  });
+                },
               ),
             ),
-
-            const SizedBox(height: 8),
-          ],
-        ),
+        ],
       ),
     );
   }

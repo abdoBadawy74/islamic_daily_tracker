@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
@@ -83,7 +84,9 @@ class _AdhanVoicePickerScreenState
     final targetPath = '${adhanDir.path}/$fileName';
     await picked.copy(targetPath);
 
-    await ref.read(homeActionsProvider).updateAdhanSettings(
+    await ref
+        .read(homeActionsProvider)
+        .updateAdhanSettings(
           adhanEnabled: true,
           selectedAdhanKey: 'custom',
           customAdhanPath: targetPath,
@@ -100,7 +103,9 @@ class _AdhanVoicePickerScreenState
         await file.delete();
       }
     }
-    await ref.read(homeActionsProvider).updateAdhanSettings(
+    await ref
+        .read(homeActionsProvider)
+        .updateAdhanSettings(
           selectedAdhanKey: 'adhan_qatami',
           customAdhanPath: '',
           customAdhanName: '',
@@ -109,8 +114,9 @@ class _AdhanVoicePickerScreenState
   }
 
   Future<void> _download(OnlineAdhanItem item) async {
-    final ok =
-        await ref.read(adhanCatalogProvider.notifier).downloadAndSelect(item);
+    final ok = await ref
+        .read(adhanCatalogProvider.notifier)
+        .downloadAndSelect(item);
     if (ok) {
       _snack('تم تحميل وتعيين: ${item.name}');
     } else {
@@ -129,28 +135,28 @@ class _AdhanVoicePickerScreenState
   }
 
   Widget _spinner([double size = 20]) => SizedBox(
-        width: 48,
-        height: 48,
-        child: Center(
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      );
+    width: 48,
+    height: 48,
+    child: Center(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: const CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+  );
 
   Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 4),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primaryDark,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(top: 4, bottom: 4),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+        color: AppColors.primaryDark,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -168,11 +174,12 @@ class _AdhanVoicePickerScreenState
         }
       }
     }
-    final groupValue = (settings.selectedAdhanKey == 'custom' &&
-            activeOnlineKey != null)
+    final groupValue =
+        (settings.selectedAdhanKey == 'custom' && activeOnlineKey != null)
         ? 'online:$activeOnlineKey'
         : settings.selectedAdhanKey;
-    final isPhoneCustomAdhan = settings.selectedAdhanKey == 'custom' &&
+    final isPhoneCustomAdhan =
+        settings.selectedAdhanKey == 'custom' &&
         settings.customAdhanName.isNotEmpty &&
         activeOnlineKey == null;
 
@@ -182,7 +189,7 @@ class _AdhanVoicePickerScreenState
         actions: [
           IconButton(
             onPressed: () => NotificationService().stopAdhanPreview(),
-            icon: const Icon(Icons.stop_circle_outlined),
+            icon: const FaIcon(FontAwesomeIcons.stop, size: 18),
             tooltip: 'إيقاف الصوت',
           ),
         ],
@@ -213,11 +220,16 @@ class _AdhanVoicePickerScreenState
                       contentPadding: EdgeInsets.zero,
                       value: entry.key,
                       activeColor: AppColors.primary,
-                      title: Text(entry.value,
-                          style: const TextStyle(fontSize: 14)),
+                      title: Text(
+                        entry.value,
+                        style: const TextStyle(fontSize: 14),
+                      ),
                       secondary: IconButton(
-                        icon: const Icon(Icons.play_circle_outline,
-                            color: AppColors.primary),
+                        icon: const FaIcon(
+                          FontAwesomeIcons.solidCirclePlay,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
                         tooltip: 'استماع',
                         onPressed: () =>
                             NotificationService().playBuiltInAdhan(entry.key),
@@ -243,15 +255,21 @@ class _AdhanVoicePickerScreenState
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.play_circle_outline,
-                                color: AppColors.emerald),
+                            icon: const FaIcon(
+                              FontAwesomeIcons.solidCirclePlay,
+                              size: 20,
+                              color: AppColors.emerald,
+                            ),
                             tooltip: 'استماع',
                             onPressed: () => NotificationService()
                                 .playCustomAdhanFile(settings.customAdhanPath),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline,
-                                color: AppColors.error),
+                            icon: const FaIcon(
+                              FontAwesomeIcons.trashCan,
+                              size: 16,
+                              color: AppColors.error,
+                            ),
                             tooltip: 'حذف الأذان المضاف',
                             onPressed: () => _deletePhoneAdhan(settings),
                           ),
@@ -267,27 +285,38 @@ class _AdhanVoicePickerScreenState
                         contentPadding: EdgeInsets.zero,
                         value: 'online:${item.key}',
                         activeColor: AppColors.emerald,
-                        title: Text(item.name,
-                            style: const TextStyle(fontSize: 14)),
+                        title: Text(
+                          item.name,
+                          style: const TextStyle(fontSize: 14),
+                        ),
                         subtitle: const Text(
                           'محمّل ويعمل بدون إنترنت',
-                          style:
-                              TextStyle(fontSize: 11, color: AppColors.emerald),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.emerald,
+                          ),
                         ),
                         secondary: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.play_circle_outline,
-                                  color: AppColors.emerald),
+                              icon: const FaIcon(
+                                FontAwesomeIcons.solidCirclePlay,
+                                size: 20,
+                                color: AppColors.emerald,
+                              ),
                               tooltip: 'استماع',
-                              onPressed: () => NotificationService()
-                                  .playCustomAdhanFile(
-                                      catalog.downloadedPaths[item.key]!),
+                              onPressed: () =>
+                                  NotificationService().playCustomAdhanFile(
+                                    catalog.downloadedPaths[item.key]!,
+                                  ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.delete_outline,
-                                  color: AppColors.error),
+                              icon: const FaIcon(
+                                FontAwesomeIcons.trashCan,
+                                size: 16,
+                                color: AppColors.error,
+                              ),
                               tooltip: 'حذف الأذان المحمّل',
                               onPressed: () => ref
                                   .read(adhanCatalogProvider.notifier)
@@ -302,13 +331,18 @@ class _AdhanVoicePickerScreenState
                         leading: catalog.downloadingKeys.contains(item.key)
                             ? _spinner()
                             : IconButton(
-                                icon: const Icon(Icons.cloud_download_outlined,
-                                    color: AppColors.primary),
+                                icon: const FaIcon(
+                                  FontAwesomeIcons.cloudArrowDown,
+                                  size: 18,
+                                  color: AppColors.primary,
+                                ),
                                 tooltip: 'تحميل وتعيين',
                                 onPressed: () => _download(item),
                               ),
-                        title: Text(item.name,
-                            style: const TextStyle(fontSize: 14)),
+                        title: Text(
+                          item.name,
+                          style: const TextStyle(fontSize: 14),
+                        ),
                         subtitle: Text(
                           catalog.downloadingKeys.contains(item.key)
                               ? 'جاري التحميل في الخلفية...'
@@ -323,8 +357,11 @@ class _AdhanVoicePickerScreenState
                         trailing: _previewLoadingKey == item.key
                             ? _spinner(18)
                             : IconButton(
-                                icon: const Icon(Icons.play_circle_outline,
-                                    color: AppColors.primary),
+                                icon: const FaIcon(
+                                  FontAwesomeIcons.solidCirclePlay,
+                                  size: 20,
+                                  color: AppColors.primary,
+                                ),
                                 tooltip: 'استماع قبل التحميل',
                                 onPressed: () => _previewUrl(item),
                               ),
@@ -337,7 +374,7 @@ class _AdhanVoicePickerScreenState
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: OutlinedButton.icon(
               onPressed: _pickFromPhone,
-              icon: const Icon(Icons.library_music_outlined, size: 18),
+              icon: const FaIcon(FontAwesomeIcons.fileArrowUp, size: 16),
               label: const Text('إضافة أذان من الهاتف'),
             ),
           ),

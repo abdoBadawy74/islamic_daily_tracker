@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
-import 'package:islamic_daily_tracker/core/utils/worship_icons.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/hisn_chapter_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/azkar/presentation/screens/pdf_book_viewer_screen.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/widgets/azkar_tiles.dart';
 import 'package:islamic_daily_tracker/features/azkar/providers/azkar_providers.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 
@@ -50,7 +51,8 @@ class _BookChaptersScreenState extends ConsumerState<BookChaptersScreen> {
         title: Text(widget.book.title),
         actions: [
           IconButton(
-            icon: const Icon(Icons.picture_as_pdf_outlined),
+            key: const ValueKey('book_open_pdf'),
+            icon: const FaIcon(FontAwesomeIcons.solidFilePdf, size: 18),
             tooltip: 'عرض نسخة PDF',
             onPressed: () {
               Navigator.push(
@@ -71,10 +73,11 @@ class _BookChaptersScreenState extends ConsumerState<BookChaptersScreen> {
     final categoriesAsync = ref.watch(azkarCategoriesProvider);
     return categoriesAsync.when(
       data: (allCategories) {
-        final chapters =
-            allCategories.where((c) => c.name.startsWith('وِرْدُ')).toList();
+        final chapters = allCategories
+            .where((c) => c.name.startsWith('وِرْدُ'))
+            .toList();
         return ListView.builder(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           itemCount: chapters.length,
           itemBuilder: (context, index) =>
               _ChapterCard(category: chapters[index]),
@@ -92,126 +95,178 @@ class _BookChaptersScreenState extends ConsumerState<BookChaptersScreen> {
         var chapters = allChapters;
         if (widget.book.key == 'mokhtasar_naseeha') {
           chapters = allChapters
-              .where((c) =>
-                  c.title.contains('فضل') ||
-                  c.title.contains('الصباح') ||
-                  c.title.contains('المساء') ||
-                  c.title.contains('النوم') ||
-                  c.title.contains('الاستيقاظ') ||
-                  c.title.contains('الوضوء') ||
-                  c.title.contains('الأذان') ||
-                  c.title.contains('الصلاة') ||
-                  c.title.contains('الركوع') ||
-                  c.title.contains('السجود') ||
-                  c.title.contains('الكرب') ||
-                  c.title.contains('الهم') ||
-                  c.title.contains('المريض') ||
-                  c.title.contains('الاستغفار') ||
-                  c.title.contains('البيت') ||
-                  c.title.contains('المسجد') ||
-                  c.title.contains('الطعام'))
+              .where(
+                (c) =>
+                    c.title.contains('فضل') ||
+                    c.title.contains('الصباح') ||
+                    c.title.contains('المساء') ||
+                    c.title.contains('النوم') ||
+                    c.title.contains('الاستيقاظ') ||
+                    c.title.contains('الوضوء') ||
+                    c.title.contains('الأذان') ||
+                    c.title.contains('الصلاة') ||
+                    c.title.contains('الركوع') ||
+                    c.title.contains('السجود') ||
+                    c.title.contains('الكرب') ||
+                    c.title.contains('الهم') ||
+                    c.title.contains('المريض') ||
+                    c.title.contains('الاستغفار') ||
+                    c.title.contains('البيت') ||
+                    c.title.contains('المسجد') ||
+                    c.title.contains('الطعام'),
+              )
               .toList();
         }
 
         if (_search.isNotEmpty) {
-          chapters = chapters
-              .where((c) => c.title.contains(_search))
-              .toList();
+          chapters = chapters.where((c) => c.title.contains(_search)).toList();
         }
 
         return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: TextField(
+                key: const ValueKey('book_chapters_search'),
                 decoration: InputDecoration(
-                  hintText: 'ابحث في أبواب ${widget.book.title}...',
-                  prefixIcon: const Icon(Icons.search, color: AppColors.primary),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  hintText: 'ابحث في أبواب ${widget.book.title}',
+                  prefixIcon: const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: FaIcon(
+                      FontAwesomeIcons.magnifyingGlass,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                 ),
                 onChanged: (v) => setState(() => _search = v.trim()),
               ),
             ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: chapters.length,
-                itemBuilder: (context, index) {
-                  final ch = chapters[index];
-                  return AppCard(
-                    margin:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => HisnChapterDetailScreen(chapter: ch),
-                        ),
-                      );
-                    },
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
+            if (chapters.isEmpty)
+              const Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'لا توجد أبواب مطابقة للبحث',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: chapters.length,
+                  itemBuilder: (context, index) {
+                    final ch = chapters[index];
+                    return AppCard(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                HisnChapterDetailScreen(chapter: ch),
                           ),
-                          child: Text(
-                            '${index + 1}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDark,
+                        );
+                      },
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${index + 1}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryDark,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                ch.title,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textPrimary,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ch.title,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${ch.texts.length} ذكر/نص',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.textSecondary,
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${ch.texts.length} ${ch.texts.length > 10 || ch.texts.length < 3 ? 'دعاء' : 'أدعية'}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        const Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 14,
-                          color: AppColors.textLight,
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                          const SizedBox(width: 8),
+                          const ForwardChevron(),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
           ],
         );
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, _) => Center(child: Text('خطأ: $err')),
     );
+  }
+}
+
+/// Font Awesome icon for an awrad category's stored icon name.
+FaIconData awradIcon(String name) {
+  switch (name) {
+    case 'hands':
+      return FontAwesomeIcons.handsPraying;
+    case 'heart':
+      return FontAwesomeIcons.solidHeart;
+    case 'dhikr':
+      return FontAwesomeIcons.fingerprint;
+    case 'dua':
+      return FontAwesomeIcons.handHoldingHeart;
+    case 'secret':
+      return FontAwesomeIcons.shieldHalved;
+    case 'sun':
+    case 'sunrise':
+      return FontAwesomeIcons.solidSun;
+    case 'moon':
+      return FontAwesomeIcons.solidMoon;
+    case 'sleep':
+      return FontAwesomeIcons.bed;
+    case 'prayer':
+      return FontAwesomeIcons.personPraying;
+    default:
+      return FontAwesomeIcons.bookOpen;
   }
 }
 
@@ -223,11 +278,11 @@ class _ChapterCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final progressAsync = ref.watch(categoryProgressProvider(category.id));
-    final iconData = WorshipIcons.getIcon(category.iconName);
+    final iconData = awradIcon(category.iconName);
 
     return AppCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       onTap: () {
         Navigator.push(
           context,
@@ -240,15 +295,8 @@ class _ChapterCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(iconData, color: AppColors.primary, size: 22),
-              ),
-              const SizedBox(width: 12),
+              AzkarIconTile(icon: iconData),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,14 +330,21 @@ class _ChapterCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 15,
-                color: AppColors.textLight,
+              const SizedBox(width: 8),
+              progressAsync.maybeWhen(
+                data: (p) =>
+                    p.totalItems > 0 && p.completedItems >= p.totalItems
+                    ? const FaIcon(
+                        FontAwesomeIcons.solidCircleCheck,
+                        size: 18,
+                        color: AppColors.emerald,
+                      )
+                    : const ForwardChevron(),
+                orElse: () => const ForwardChevron(),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           progressAsync.when(
             data: (p) => ClipRRect(
               borderRadius: BorderRadius.circular(4),

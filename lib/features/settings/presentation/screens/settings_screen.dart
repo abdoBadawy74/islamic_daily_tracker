@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
@@ -81,16 +82,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onTap: () => FocusScope.of(context).unfocus(),
             behavior: HitTestBehavior.translucent,
             child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.only(top: 8, bottom: 32),
               children: [
+                const _GroupLabel('عام'),
                 _buildProfileCard(),
                 _buildRamadanCard(settings),
+                const _GroupLabel('المواقيت'),
                 _buildLocationCard(settings),
-                _buildNotificationsCard(settings),
+                const _GroupLabel('التنبيهات والأذان'),
+                ..._buildNotificationsCards(settings),
+                const _GroupLabel('النظام'),
                 _buildPermissionsCard(),
                 _buildAboutCard(),
+                const _GroupLabel('منطقة الخطر'),
                 _buildDangerZone(),
-                const SizedBox(height: 24),
               ],
             ),
           );
@@ -109,7 +114,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _SectionHeader(
-            icon: Icons.person_outline,
+            icon: FontAwesomeIcons.solidUser,
             title: 'الملف الشخصي',
           ),
           const SizedBox(height: 14),
@@ -125,7 +130,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               labelText: 'الاسم الكريم',
               hintText: 'اكتب اسمك ليظهر في الترحيب اليومي',
               helperText: 'يُحفظ تلقائياً',
-              prefixIcon: Icon(Icons.badge_outlined),
+              prefixIcon: Padding(
+                padding: EdgeInsets.all(14),
+                child: FaIcon(FontAwesomeIcons.solidIdBadge, size: 16),
+              ),
             ),
           ),
         ],
@@ -138,16 +146,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildRamadanCard(AppSettings settings) {
     final on = settings.isRamadanMode;
     return AppCard(
-      backgroundColor:
-          on ? AppColors.gold.withValues(alpha: 0.1) : AppColors.cardBg,
+      backgroundColor: on
+          ? AppColors.gold.withValues(alpha: 0.1)
+          : AppColors.cardBg,
       border: on ? Border.all(color: AppColors.gold, width: 1.5) : null,
       child: _SettingsSwitchTile(
         value: on,
         title: 'وضع شهر رمضان المبارك',
-        titleIcon: Icons.nightlight_round_outlined,
+        titleIcon: FontAwesomeIcons.solidMoon,
         bold: true,
-        subtitle:
-            'عند التفعيل، تُضاف عبادات رمضان الخاصة (الصيام، التراويح، القيام، ختمة القرآن، الصدقة اليومية، الاعتكاف) تلقائيًا إلى جدول المحاسبة اليومية.',
+        subtitle: 'عند التفعيل، تُضاف عبادات رمضان الخاصة (الصيام، التراويح، القيام، ختمة القرآن، الصدقة اليومية، الاعتكاف) تلقائيًا إلى جدول المحاسبة اليومية.',
         onChanged: (val) => _controller.setRamadanMode(val),
       ),
     );
@@ -156,8 +164,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // ------------------------------------------------- Location & calculation
 
   Widget _buildLocationCard(AppSettings settings) {
-    final methodKey = PrayerTimeService.calculationMethodLabels
-            .containsKey(settings.calculationMethod)
+    final methodKey =
+        PrayerTimeService.calculationMethodLabels.containsKey(
+          settings.calculationMethod,
+        )
         ? settings.calculationMethod
         : 'egyptian';
     final madhabKey = settings.madhab == 'hanafi' ? 'hanafi' : 'shafi';
@@ -167,7 +177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _SectionHeader(
-            icon: Icons.location_on_outlined,
+            icon: FontAwesomeIcons.locationDot,
             title: 'الموقع ومواقيت الصلاة',
           ),
           const SizedBox(height: 10),
@@ -187,18 +197,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               ElevatedButton.icon(
                 onPressed: () async {
-                  final ok =
-                      await ref.read(homeActionsProvider).refreshAutoLocation();
-                  _snack(ok
-                      ? 'تم تحديث الموقع ومواقيت الصلاة تلقائياً'
-                      : 'تعذر تحديد الموقع، تأكد من تفعيل GPS والأذونات');
+                  final ok = await ref
+                      .read(homeActionsProvider)
+                      .refreshAutoLocation();
+                  _snack(
+                    ok
+                        ? 'تم تحديث الموقع ومواقيت الصلاة تلقائياً'
+                        : 'تعذر تحديد الموقع، تأكد من تفعيل GPS والأذونات',
+                  );
                 },
-                icon: const Icon(Icons.my_location_rounded, size: 18),
+                key: const ValueKey('settings_gps'),
+                icon: const FaIcon(
+                  FontAwesomeIcons.locationCrosshairs,
+                  size: 16,
+                ),
                 label: const Text('تحديد تلقائي (GPS)'),
               ),
               OutlinedButton.icon(
                 onPressed: () => _showCityPicker(context),
-                icon: const Icon(Icons.location_city_rounded, size: 18),
+                key: const ValueKey('settings_pick_city'),
+                icon: const FaIcon(FontAwesomeIcons.city, size: 16),
                 label: const Text('اختر مدينة'),
               ),
             ],
@@ -218,9 +236,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             initialValue: methodKey,
             isExpanded: true,
             decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.calculate_outlined),
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              prefixIcon: Padding(
+                padding: EdgeInsets.all(14),
+                child: FaIcon(FontAwesomeIcons.calculator, size: 16),
+              ),
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
             ),
             items: [
               for (final e in PrayerTimeService.calculationMethodLabels.entries)
@@ -287,8 +310,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     SizedBox(height: 2),
                     Text(
                       'اضبطه حسب رؤية الهلال في بلدك',
-                      style:
-                          TextStyle(fontSize: 11, color: AppColors.textLight),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textLight,
+                      ),
                     ),
                   ],
                 ),
@@ -296,10 +321,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               IconButton.outlined(
                 tooltip: 'إنقاص يوم',
                 onPressed: settings.hijriAdjustment > -2
-                    ? () => _controller
-                        .setHijriAdjustment(settings.hijriAdjustment - 1)
+                    ? () => _controller.setHijriAdjustment(
+                        settings.hijriAdjustment - 1,
+                      )
                     : null,
-                icon: const Icon(Icons.remove),
+                icon: const FaIcon(FontAwesomeIcons.minus, size: 14),
               ),
               SizedBox(
                 width: 56,
@@ -315,10 +341,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               IconButton.outlined(
                 tooltip: 'زيادة يوم',
                 onPressed: settings.hijriAdjustment < 2
-                    ? () => _controller
-                        .setHijriAdjustment(settings.hijriAdjustment + 1)
+                    ? () => _controller.setHijriAdjustment(
+                        settings.hijriAdjustment + 1,
+                      )
                     : null,
-                icon: const Icon(Icons.add),
+                icon: const FaIcon(FontAwesomeIcons.plus, size: 14),
               ),
             ],
           ),
@@ -334,135 +361,191 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // ---------------------------------------------------------- Notifications
 
-  Widget _buildNotificationsCard(AppSettings settings) {
+  List<Widget> _buildNotificationsCards(AppSettings settings) {
     final actions = ref.read(homeActionsProvider);
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _SectionHeader(
-            icon: Icons.notifications_active_outlined,
-            title: 'التنبيهات التلقائية',
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'تُضبط مواعيد التنبيه تلقائياً حسب موقعك وطريقة الحساب',
-            style: TextStyle(fontSize: 11, color: AppColors.textLight),
-          ),
-          const Divider(height: 18),
-          const _SubHeader('تنبيهات الصلوات الخمس'),
-          for (final prayer in AppConstants.prayerNames)
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionHeader(
+              icon: FontAwesomeIcons.solidBell,
+              title: 'تنبيهات الصلوات الخمس',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'تُضبط مواعيد التنبيه تلقائياً حسب موقعك وطريقة الحساب',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            for (final prayer in AppConstants.prayerNames)
+              _SettingsSwitchTile(
+                value: settings.prayerNotifEnabled[prayer] ?? true,
+                title: 'صلاة $prayer',
+                onChanged: (val) =>
+                    actions.updatePrayerNotification(prayer, enabled: val),
+              ),
+          ],
+        ),
+      ),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionHeader(
+              icon: FontAwesomeIcons.solidMoon,
+              title: 'تنبيهات الصيام',
+            ),
+            const SizedBox(height: 4),
             _SettingsSwitchTile(
-              value: settings.prayerNotifEnabled[prayer] ?? true,
-              title: 'صلاة $prayer',
+              value: settings.fastingMonThuNotifEnabled,
+              title: 'صيام الاثنين والخميس',
               onChanged: (val) =>
-                  actions.updatePrayerNotification(prayer, enabled: val),
+                  actions.updateFastingNotifications(monThu: val),
             ),
-          const Divider(height: 18),
-          const _SubHeader('تنبيهات الصيام'),
-          _SettingsSwitchTile(
-            value: settings.fastingMonThuNotifEnabled,
-            title: 'صيام الاثنين والخميس',
-            onChanged: (val) => actions.updateFastingNotifications(monThu: val),
-          ),
-          _SettingsSwitchTile(
-            value: settings.fastingWhiteDaysNotifEnabled,
-            title: 'الأيام القمرية (13، 14، 15 هـ)',
-            onChanged: (val) =>
-                actions.updateFastingNotifications(whiteDays: val),
-          ),
-          _SettingsSwitchTile(
-            value: settings.fastingSpecialDaysNotifEnabled,
-            title: 'الأيام الخاصة (عاشوراء، عرفة...)',
-            onChanged: (val) =>
-                actions.updateFastingNotifications(specialDays: val),
-          ),
-          const Divider(height: 18),
-          const _SubHeader('صوت الأذان والإقامة'),
-          _SettingsSwitchTile(
-            value: settings.adhanEnabled,
-            title: 'تشغيل صوت الأذان مع تنبيه الصلاة',
-            onChanged: (val) => actions.updateAdhanSettings(adhanEnabled: val),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            enabled: settings.adhanEnabled,
-            leading:
-                const Icon(Icons.queue_music_rounded, color: AppColors.primary),
-            title: const Text('اختيار صوت الأذان'),
-            subtitle: Text(
-              currentAdhanVoiceLabel(settings),
-              style: const TextStyle(fontSize: 12, color: AppColors.emerald),
-              overflow: TextOverflow.ellipsis,
+            _SettingsSwitchTile(
+              value: settings.fastingWhiteDaysNotifEnabled,
+              title: 'الأيام القمرية (13، 14، 15 هـ)',
+              onChanged: (val) =>
+                  actions.updateFastingNotifications(whiteDays: val),
             ),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const AdhanVoicePickerScreen(),
+            _SettingsSwitchTile(
+              value: settings.fastingSpecialDaysNotifEnabled,
+              title: 'الأيام الخاصة (عاشوراء، عرفة...)',
+              onChanged: (val) =>
+                  actions.updateFastingNotifications(specialDays: val),
+            ),
+          ],
+        ),
+      ),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionHeader(
+              icon: FontAwesomeIcons.volumeHigh,
+              title: 'صوت الأذان والإقامة',
+            ),
+            const SizedBox(height: 4),
+            _SettingsSwitchTile(
+              value: settings.adhanEnabled,
+              title: 'تشغيل صوت الأذان مع تنبيه الصلاة',
+              onChanged: (val) =>
+                  actions.updateAdhanSettings(adhanEnabled: val),
+            ),
+            const Divider(height: 16),
+            ListTile(
+              key: const ValueKey('settings_adhan_voice'),
+              contentPadding: EdgeInsets.zero,
+              enabled: settings.adhanEnabled,
+              leading: const _TileIcon(FontAwesomeIcons.music),
+              title: const Text('اختيار صوت الأذان'),
+              subtitle: Text(
+                currentAdhanVoiceLabel(settings),
+                style: const TextStyle(fontSize: 12, color: AppColors.emerald),
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const FaIcon(
+                FontAwesomeIcons.chevronLeft,
+                size: 14,
+                color: AppColors.textLight,
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const AdhanVoicePickerScreen(),
+                ),
               ),
             ),
-          ),
-          _buildIqamaTile(settings),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () async {
-                await NotificationService().sendTestNotification(settings);
-                _snack('تم إرسال إشعار الصلاة التجريبي');
-              },
-              icon: const Icon(Icons.notifications_active_rounded, size: 18),
-              label: const Text('اختبار إشعار الأذان الآن'),
+            const Divider(height: 16),
+            _buildIqamaTile(settings),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const ValueKey('settings_test_notification'),
+                onPressed: () async {
+                  await NotificationService().sendTestNotification(settings);
+                  _snack('تم إرسال إشعار الصلاة التجريبي');
+                },
+                icon: const FaIcon(FontAwesomeIcons.solidBell, size: 16),
+                label: const Text('اختبار إشعار الأذان الآن'),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
+    ];
   }
 
   Widget _buildIqamaTile(AppSettings settings) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.record_voice_over_outlined,
-          color: AppColors.primary),
-      title: const Text('صوت الإقامة (بعد الأذان بـ 15 دقيقة)'),
-      subtitle: Text(
-        settings.customIqamaName.isNotEmpty
-            ? settings.customIqamaName
-            : 'الافتراضي: إقامة الشيخ الحصري',
-        style: const TextStyle(fontSize: 12, color: AppColors.emerald),
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.play_circle_outline,
-                color: AppColors.emerald),
-            tooltip: 'استماع للإقامة',
-            onPressed: () {
-              if (settings.customIqamaPath.isNotEmpty) {
-                NotificationService()
-                    .playCustomAdhanFile(settings.customIqamaPath);
-              } else {
-                NotificationService().playDefaultIqama();
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.upload_file_outlined,
-                color: AppColors.primary),
-            tooltip: 'اختيار صوت إقامة من الهاتف',
-            onPressed: _pickCustomIqama,
-          ),
-          if (settings.customIqamaName.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: AppColors.error),
-              tooltip: 'حذف صوت الإقامة',
-              onPressed: () => _deleteCustomIqama(settings),
+    final hasCustom = settings.customIqamaName.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const _TileIcon(FontAwesomeIcons.personPraying),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'صوت الإقامة (بعد الأذان بـ 15 دقيقة)',
+                    style: TextStyle(fontSize: 15),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasCustom
+                        ? settings.customIqamaName
+                        : 'الافتراضي: إقامة الشيخ الحصري',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.emerald,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-        ],
-      ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('settings_iqama_play'),
+              icon: const FaIcon(FontAwesomeIcons.play, size: 14),
+              label: const Text('استماع'),
+              onPressed: () {
+                if (settings.customIqamaPath.isNotEmpty) {
+                  NotificationService().playCustomAdhanFile(
+                    settings.customIqamaPath,
+                  );
+                } else {
+                  NotificationService().playDefaultIqama();
+                }
+              },
+            ),
+            TextButton.icon(
+              key: const ValueKey('settings_iqama_pick'),
+              icon: const FaIcon(FontAwesomeIcons.fileArrowUp, size: 14),
+              label: const Text('اختيار من الهاتف'),
+              onPressed: _pickCustomIqama,
+            ),
+            if (hasCustom)
+              TextButton.icon(
+                key: const ValueKey('settings_iqama_delete'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                icon: const FaIcon(FontAwesomeIcons.trashCan, size: 14),
+                label: const Text('حذف'),
+                onPressed: () => _deleteCustomIqama(settings),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -474,7 +557,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _SectionHeader(
-            icon: Icons.verified_user_outlined,
+            icon: FontAwesomeIcons.userShield,
             title: 'صلاحيات التطبيق والبطارية',
           ),
           const SizedBox(height: 6),
@@ -483,7 +566,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ? 'لضمان عمل تنبيهات الأذان ومواقيت الصلاة بدقة حتى في الخلفية ووضع الصامت، امنح التطبيق صلاحيات الموقع والإشعارات والمنبهات الدقيقة وإلغاء تقييد البطارية.'
                 : 'لضمان عمل تنبيهات الأذان ومواقيت الصلاة بدقة، امنح التطبيق صلاحيات الموقع والإشعارات.',
             style: const TextStyle(
-                fontSize: 12, color: AppColors.textSecondary, height: 1.5),
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              height: 1.5,
+            ),
           ),
           const SizedBox(height: 10),
           SizedBox(
@@ -496,11 +582,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 await ref
                     .read(homeActionsProvider)
                     .refreshAutoLocation(requestPermission: false);
-                _snack(status.allGranted
-                    ? 'جميع الصلاحيات مفعلة بنجاح'
-                    : 'يرجى تفعيل الصلاحيات المتبقية من إعدادات الهاتف');
+                _snack(
+                  status.allGranted
+                      ? 'جميع الصلاحيات مفعلة بنجاح'
+                      : 'يرجى تفعيل الصلاحيات المتبقية من إعدادات الهاتف',
+                );
               },
-              icon: const Icon(Icons.security_rounded, size: 18),
+              key: const ValueKey('settings_grant_permissions'),
+              icon: const FaIcon(FontAwesomeIcons.shieldHalved, size: 16),
               label: const Text('منح جميع الصلاحيات المطلوبة'),
             ),
           ),
@@ -516,7 +605,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(icon: Icons.info_outline, title: 'عن التطبيق'),
+          _SectionHeader(
+            icon: FontAwesomeIcons.circleInfo,
+            title: 'عن التطبيق',
+          ),
           SizedBox(height: 10),
           Text(
             'تطبيق المحاسبة والعبادات اليومية',
@@ -526,15 +618,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Text(
             'تطبيق إسلامي شامل مصمم لمساعدتك على الالتزام بالصلوات الخمس في أوقاتها، ومتابعة الورد القرآني، والأذكار المأثورة، وبناء العادات الإيمانية والمحافظة عليها على مدار العام مع وضع خاص لشهر رمضان المبارك.',
             style: TextStyle(
-                fontSize: 12, color: AppColors.textSecondary, height: 1.6),
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              height: 1.6,
+            ),
           ),
           SizedBox(height: 8),
           Text(
             'الإصدار: 1.0.0 • لا تنسونا من صالح دعائكم بظهر الغيب',
             style: TextStyle(
-                fontSize: 11,
-                color: AppColors.goldDark,
-                fontWeight: FontWeight.bold),
+              fontSize: 11,
+              color: AppColors.goldDark,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -547,28 +643,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return AppCard(
       backgroundColor: AppColors.error.withValues(alpha: 0.05),
       border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading:
-            const Icon(Icons.delete_forever, color: AppColors.error, size: 28),
-        title: const Text(
-          'إعادة ضبط سجلات المحاسبة',
-          style:
-              TextStyle(color: AppColors.error, fontWeight: FontWeight.bold),
-        ),
-        subtitle: const Text(
-          'حذف سجلات الصلوات والعبادات اليومية السابقة',
-          style: TextStyle(fontSize: 11),
-        ),
-        trailing: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.error,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              FaIcon(
+                FontAwesomeIcons.trashCan,
+                color: AppColors.error,
+                size: 18,
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'إعادة ضبط سجلات المحاسبة',
+                  style: TextStyle(
+                    color: AppColors.error,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
           ),
-          onPressed: _confirmResetData,
-          child: const Text('إعادة ضبط', style: TextStyle(fontSize: 12)),
-        ),
+          const SizedBox(height: 8),
+          const Text(
+            'حذف سجلات الصلوات والعبادات اليومية السابقة',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              key: const ValueKey('settings_reset_data'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+              ),
+              onPressed: _confirmResetData,
+              child: const Text('إعادة ضبط'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -589,7 +705,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final targetPath = '${adhanDir.path}/iqama_$fileName';
     await picked.copy(targetPath);
 
-    await ref.read(homeActionsProvider).updateAdhanSettings(
+    await ref
+        .read(homeActionsProvider)
+        .updateAdhanSettings(
           customIqamaPath: targetPath,
           customIqamaName: fileName,
         );
@@ -603,10 +721,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         await file.delete();
       }
     }
-    await ref.read(homeActionsProvider).updateAdhanSettings(
-          customIqamaPath: '',
-          customIqamaName: '',
-        );
+    await ref
+        .read(homeActionsProvider)
+        .updateAdhanSettings(customIqamaPath: '', customIqamaName: '');
     _snack('تم حذف صوت الإقامة المضاف');
   }
 
@@ -623,14 +740,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             itemBuilder: (_, index) {
               final city = PrayerTimeService.presetCities[index];
               return ListTile(
-                leading:
-                    const Icon(Icons.location_city, color: AppColors.primary),
+                leading: const FaIcon(
+                  FontAwesomeIcons.city,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
                 title: Text(city.name),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await _controller.selectPresetCity(city);
-                  final method = PrayerTimeService.calculationMethodLabels[
-                      PrayerTimeService.defaultMethodForCity(city.name)];
+                  final method =
+                      PrayerTimeService
+                          .calculationMethodLabels[PrayerTimeService.defaultMethodForCity(
+                        city.name,
+                      )];
                   _snack('تم اختيار ${city.name} • طريقة الحساب: $method');
                 },
               );
@@ -677,8 +800,11 @@ class _ResetConfirmDialogState extends State<_ResetConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      icon: const Icon(Icons.warning_amber_rounded,
-          color: AppColors.error, size: 36),
+      icon: const FaIcon(
+        FontAwesomeIcons.triangleExclamation,
+        color: AppColors.error,
+        size: 32,
+      ),
       title: const Text('حذف جميع السجلات؟'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -721,7 +847,7 @@ class _ResetConfirmDialogState extends State<_ResetConfirmDialog> {
 }
 
 class _SectionHeader extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   const _SectionHeader({required this.icon, required this.title});
 
@@ -729,8 +855,17 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: AppColors.primary),
-        const SizedBox(width: 8),
+        Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: FaIcon(icon, size: 16, color: AppColors.primary),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
             title,
@@ -742,29 +877,12 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _SubHeader extends StatelessWidget {
-  final String text;
-  const _SubHeader(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.bold,
-        color: AppColors.primaryDark,
-      ),
-    );
-  }
-}
-
 /// The single switch style used across the settings page.
 class _SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final String title;
   final String? subtitle;
-  final IconData? titleIcon;
+  final FaIconData? titleIcon;
   final bool bold;
   final ValueChanged<bool> onChanged;
 
@@ -796,8 +914,8 @@ class _SettingsSwitchTile extends StatelessWidget {
           ? titleText
           : Row(
               children: [
-                Icon(titleIcon, color: AppColors.primary),
-                const SizedBox(width: 8),
+                FaIcon(titleIcon, size: 18, color: AppColors.goldDark),
+                const SizedBox(width: 12),
                 Expanded(child: titleText),
               ],
             ),
@@ -808,9 +926,45 @@ class _SettingsSwitchTile extends StatelessWidget {
               child: Text(
                 subtitle!,
                 style: const TextStyle(
-                    fontSize: 12, color: AppColors.textSecondary),
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
+    );
+  }
+}
+
+/// Small label above a group of setting cards.
+class _GroupLabel extends StatelessWidget {
+  final String text;
+  const _GroupLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.bold,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+class _TileIcon extends StatelessWidget {
+  final FaIconData icon;
+  const _TileIcon(this.icon);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 24,
+      child: Center(child: FaIcon(icon, size: 16, color: AppColors.primary)),
     );
   }
 }

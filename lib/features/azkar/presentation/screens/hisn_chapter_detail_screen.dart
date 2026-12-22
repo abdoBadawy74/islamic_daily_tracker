@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
-import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
+import 'package:islamic_daily_tracker/core/widgets/empty_state_widget.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/screens/azkar_detail_screen.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/utils/repetition_parser.dart';
+import 'package:islamic_daily_tracker/features/azkar/presentation/widgets/dhikr_page_reader.dart';
 
 class HisnChapter {
   final String title;
@@ -14,10 +18,20 @@ class HisnChapter {
   });
 }
 
+/// Reader of one Hisn al-Muslim chapter. Tapping a page counts one
+/// repetition (count read from the text, e.g. "(ثلاث مرات)", default 1) and
+/// moves on when done. Progress lives for the reading session only.
 class HisnChapterDetailScreen extends StatefulWidget {
   final HisnChapter chapter;
 
-  const HisnChapterDetailScreen({super.key, required this.chapter});
+  /// Clock for the tap debouncer (tests only).
+  final DateTime Function()? debugNow;
+
+  const HisnChapterDetailScreen({
+    super.key,
+    required this.chapter,
+    this.debugNow,
+  });
 
   @override
   State<HisnChapterDetailScreen> createState() =>
@@ -25,13 +39,15 @@ class HisnChapterDetailScreen extends StatefulWidget {
 }
 
 class _HisnChapterDetailScreenState extends State<HisnChapterDetailScreen> {
-  final PageController _pageController = PageController();
-  int _currentIndex = 0;
+  late final List<int> _targets = widget.chapter.texts
+      .map(RepetitionParser.parse)
+      .toList();
+  late final List<int> _counts = List.filled(widget.chapter.texts.length, 0);
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
+  Future<bool> _count(int i) async {
+    if (_counts[i] >= _targets[i]) return false;
+    setState(() => _counts[i]++);
+    return _counts[i] >= _targets[i];
   }
 
   @override
@@ -40,123 +56,60 @@ class _HisnChapterDetailScreenState extends State<HisnChapterDetailScreen> {
     final footnotes = widget.chapter.footnotes;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.chapter.title),
-      ),
+      appBar: AppBar(title: Text(widget.chapter.title)),
       body: texts.isEmpty
-          ? const Center(child: Text('لا توجد نصوص في هذا الباب'))
-          : Column(
-              children: [
-                Expanded(
-                  child: PageView.builder(
-                    controller: _pageController,
-                    itemCount: texts.length,
-                    onPageChanged: (i) => setState(() => _currentIndex = i),
-                    itemBuilder: (context, index) {
-                      final text = texts[index];
-                      final note =
-                          index < footnotes.length ? footnotes[index] : null;
-                      final isLong = text.length > 220;
-
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                        child: AppCard(
-                          margin: EdgeInsets.zero,
-                          padding: const EdgeInsets.all(18),
-                          child: Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      '${index + 1} من ${texts.length}',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Expanded(
-                                child: Center(
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          text,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: isLong ? 16.5 : 19,
-                                            fontWeight: FontWeight.bold,
-                                            height: isLong ? 1.65 : 1.8,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        if (note != null &&
-                                            note.trim().isNotEmpty) ...[
-                                          const SizedBox(height: 14),
-                                          const Divider(height: 1),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            note,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: AppColors.goldDark,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+          ? const EmptyStateWidget(title: 'لا توجد نصوص في هذا الباب')
+          : DhikrPageReader(
+              itemCount: texts.length,
+              itemLabel: 'الدعاء',
+              now: widget.debugNow,
+              completionTitle: widget.chapter.title,
+              countOf: (i) => _counts[i],
+              targetOf: (i) => _targets[i],
+              onCount: _count,
+              onReset: (i) => setState(() => _counts[i] = 0),
+              onResetAll: () =>
+                  setState(() => _counts.fillRange(0, _counts.length, 0)),
+              contentBuilder: (context, i) {
+                final note = i < footnotes.length ? footnotes[i].trim() : '';
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DhikrText(text: texts[i]),
+                    if (note.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 3),
+                            child: FaIcon(
+                              FontAwesomeIcons.bookOpen,
+                              size: 12,
+                              color: AppColors.goldDark,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: const BoxDecoration(
-                    color: AppColors.cardBg,
-                    border:
-                        Border(top: BorderSide(color: AppColors.beigeDark)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.swipe_rounded,
-                          size: 16, color: AppColors.textLight),
-                      const SizedBox(width: 8),
-                      Text(
-                        'اسحب يميناً أو يساراً للتنقل  •  ${_currentIndex + 1} / ${texts.length}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              note,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.goldDark,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
     );
   }
