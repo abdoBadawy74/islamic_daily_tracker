@@ -235,11 +235,7 @@ class PrayerTimeService {
         }
       } catch (_) {}
 
-      return (
-        lat: pos.latitude,
-        lng: pos.longitude,
-        name: placeName,
-      );
+      return (lat: pos.latitude, lng: pos.longitude, name: placeName);
     } catch (_) {
       return null;
     }

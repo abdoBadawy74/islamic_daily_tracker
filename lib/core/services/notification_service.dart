@@ -24,8 +24,9 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   final ap.AudioPlayer _adhanPlayer = ap.AudioPlayer();
   final ja.AudioPlayer _previewPlayer = ja.AudioPlayer();
-  static const MethodChannel _adhanChannel =
-      MethodChannel('com.islamictracker/adhan_alarm');
+  static const MethodChannel _adhanChannel = MethodChannel(
+    'com.islamictracker/adhan_alarm',
+  );
   bool _initialized = false;
   Future<void>? _initFuture;
   String _activeCustomAdhanPath = '';
@@ -54,7 +55,8 @@ class NotificationService {
     'adhan_hamathani': 'أذان الشيخ ماجد الهمثاني',
   };
 
-  static const String _prayerChannelDesc = 'تنبيهات أوقات الصلوات الخمس والأذان';
+  static const String _prayerChannelDesc =
+      'تنبيهات أوقات الصلوات الخمس والأذان';
 
   static const String _prayerSilentChannelId = 'prayer_silent_reminders_v3';
   static const String _prayerSilentChannelName = 'تنبيهات الصلوات (بدون صوت)';
@@ -73,7 +75,9 @@ class NotificationService {
     tz_data.initializeTimeZones();
     await _configureLocalTimeZone();
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(
+      '@mipmap/ic_launcher',
+    );
     const darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -117,8 +121,9 @@ class NotificationService {
   /// to an offset match only when the platform call fails.
   Future<void> _configureLocalTimeZone() async {
     try {
-      final info = await FlutterTimezone.getLocalTimezone()
-          .timeout(const Duration(seconds: 2));
+      final info = await FlutterTimezone.getLocalTimezone().timeout(
+        const Duration(seconds: 2),
+      );
       tz.setLocalLocation(tz.getLocation(info.identifier));
       return;
     } catch (_) {}
@@ -140,14 +145,18 @@ class NotificationService {
     bool granted = true;
 
     if (defaultTargetPlatform == TargetPlatform.android) {
-      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidImpl = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       final notifGranted = await androidImpl?.requestNotificationsPermission();
       await androidImpl?.requestExactAlarmsPermission();
       granted = notifGranted ?? true;
     } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-      final iosImpl = _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+      final iosImpl = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       final notifGranted = await iosImpl?.requestPermissions(
         alert: true,
         badge: true,
@@ -167,13 +176,15 @@ class NotificationService {
       if (defaultTargetPlatform == TargetPlatform.android) {
         return await _plugin
             .resolvePlatformSpecificImplementation<
-                AndroidFlutterLocalNotificationsPlugin>()
+              AndroidFlutterLocalNotificationsPlugin
+            >()
             ?.areNotificationsEnabled();
       }
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         final opts = await _plugin
             .resolvePlatformSpecificImplementation<
-                IOSFlutterLocalNotificationsPlugin>()
+              IOSFlutterLocalNotificationsPlugin
+            >()
             ?.checkPermissions();
         return opts?.isEnabled;
       }
@@ -183,9 +194,12 @@ class NotificationService {
 
   Future<AndroidScheduleMode> _getScheduleMode() async {
     if (defaultTargetPlatform == TargetPlatform.android) {
-      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      final canExact = await androidImpl?.canScheduleExactNotifications() ?? false;
+      final androidImpl = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      final canExact =
+          await androidImpl?.canScheduleExactNotifications() ?? false;
       if (canExact) {
         return AndroidScheduleMode.exactAllowWhileIdle;
       }
@@ -195,8 +209,10 @@ class NotificationService {
 
   Future<void> _ensurePrayerChannel(AppSettings settings) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
-    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final androidImpl = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (androidImpl == null) return;
 
     if (!settings.adhanEnabled) {
@@ -325,7 +341,8 @@ class NotificationService {
   }) async {
     final last = _lastSyncAt;
     final now = DateTime.now();
-    final stale = last == null ||
+    final stale =
+        last == null ||
         now.difference(last) > maxAge ||
         last.day != now.day ||
         last.timeZoneOffset != now.timeZoneOffset;
@@ -339,12 +356,14 @@ class NotificationService {
     await _ensurePrayerChannel(settings);
     _activeCustomAdhanPath =
         (settings.adhanEnabled && settings.selectedAdhanKey == 'custom')
-            ? settings.customAdhanPath
-            : '';
+        ? settings.customAdhanPath
+        : '';
     final scheduleMode = await _getScheduleMode();
     // Fasting first so the iOS prayer budget can account for its count.
-    final fastingCount =
-        await _syncFastingNotifications(settings, scheduleMode);
+    final fastingCount = await _syncFastingNotifications(
+      settings,
+      scheduleMode,
+    );
     await _syncPrayerNotifications(settings, scheduleMode, fastingCount);
   }
 
@@ -624,8 +643,7 @@ class NotificationService {
       int slot = 210;
       final maxSlot = isIOS ? 210 + _iosMaxWhiteDayReminders : 220;
       for (int offset = 0; offset < 45 && slot < maxSlot; offset++) {
-        final remindDay =
-            DateTime(now.year, now.month, now.day + offset);
+        final remindDay = DateTime(now.year, now.month, now.day + offset);
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -636,8 +654,11 @@ class NotificationService {
         );
         if (!remindDateTime.isAfter(now)) continue;
 
-        final tomorrow =
-            DateTime(remindDay.year, remindDay.month, remindDay.day + 1);
+        final tomorrow = DateTime(
+          remindDay.year,
+          remindDay.month,
+          remindDay.day + 1,
+        );
         final hijri = HijriCalendar.fromDate(tomorrow);
         if (hijri.hMonth != 9 &&
             (hijri.hDay == 13 || hijri.hDay == 14 || hijri.hDay == 15)) {
@@ -664,8 +685,7 @@ class NotificationService {
       int slot = 220;
       final maxSlot = isIOS ? 220 + _iosMaxSpecialDayReminders : 240;
       for (int offset = 0; offset < 90 && slot < maxSlot; offset++) {
-        final remindDay =
-            DateTime(now.year, now.month, now.day + offset);
+        final remindDay = DateTime(now.year, now.month, now.day + offset);
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -676,8 +696,11 @@ class NotificationService {
         );
         if (!remindDateTime.isAfter(now)) continue;
 
-        final tomorrow =
-            DateTime(remindDay.year, remindDay.month, remindDay.day + 1);
+        final tomorrow = DateTime(
+          remindDay.year,
+          remindDay.month,
+          remindDay.day + 1,
+        );
         final occasion = getSpecialFastingOccasion(tomorrow);
         if (occasion != null) {
           count++;
@@ -721,11 +744,23 @@ class NotificationService {
   // wall-clock time survives DST transitions.
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
-    var scheduled =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    var scheduled = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
     if (!scheduled.isAfter(now)) {
       scheduled = tz.TZDateTime(
-          tz.local, now.year, now.month, now.day + 1, hour, minute);
+        tz.local,
+        now.year,
+        now.month,
+        now.day + 1,
+        hour,
+        minute,
+      );
     }
     return scheduled;
   }
@@ -733,8 +768,14 @@ class NotificationService {
   tz.TZDateTime _nextInstanceOfWeekday(int weekday, int hour, int minute) {
     var scheduled = _nextInstanceOfTime(hour, minute);
     while (scheduled.weekday != weekday) {
-      scheduled = tz.TZDateTime(tz.local, scheduled.year, scheduled.month,
-          scheduled.day + 1, hour, minute);
+      scheduled = tz.TZDateTime(
+        tz.local,
+        scheduled.year,
+        scheduled.month,
+        scheduled.day + 1,
+        hour,
+        minute,
+      );
     }
     return scheduled;
   }

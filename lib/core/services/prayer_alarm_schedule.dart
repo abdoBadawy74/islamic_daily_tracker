@@ -50,10 +50,12 @@ class PrayerAlert {
     required this.time,
   });
 
-  int idFrom(int base) => base + dayOffset * 100 + kind.index * 10 + prayerIndex;
+  int idFrom(int base) =>
+      base + dayOffset * 100 + kind.index * 10 + prayerIndex;
 
   @override
-  String toString() => 'PrayerAlert($prayerName ${kind.name} d$dayOffset $time)';
+  String toString() =>
+      'PrayerAlert($prayerName ${kind.name} d$dayOffset $time)';
 }
 
 class PrayerAlarmSchedule {
@@ -107,13 +109,15 @@ class PrayerAlarmSchedule {
             PrayerAlertKind.iqama => t.add(iqamaOffset),
           };
           if (!at.isAfter(now)) continue;
-          alerts.add(PrayerAlert(
-            dayOffset: d,
-            prayerIndex: i,
-            prayerName: name,
-            kind: kind,
-            time: at,
-          ));
+          alerts.add(
+            PrayerAlert(
+              dayOffset: d,
+              prayerIndex: i,
+              prayerName: name,
+              kind: kind,
+              time: at,
+            ),
+          );
         }
       }
     }
@@ -124,7 +128,10 @@ class PrayerAlarmSchedule {
   /// Keeps at most [maxCount] alerts: adhan alerts first (chronologically),
   /// then pre-prayer / iqama alerts for the nearest times. Result is sorted
   /// chronologically.
-  static List<PrayerAlert> limitToBudget(List<PrayerAlert> alerts, int maxCount) {
+  static List<PrayerAlert> limitToBudget(
+    List<PrayerAlert> alerts,
+    int maxCount,
+  ) {
     if (maxCount <= 0) return const [];
     if (alerts.length <= maxCount) return List.of(alerts);
     final adhan = alerts.where((a) => a.kind == PrayerAlertKind.adhan).toList()
