@@ -1,38 +1,125 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
+import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
+import 'package:islamic_daily_tracker/domain/repositories/azkar_repository.dart';
 import 'package:vibration/vibration.dart';
 
-class ElectronicTasbihScreen extends StatefulWidget {
+class ElectronicTasbihScreen extends ConsumerStatefulWidget {
   const ElectronicTasbihScreen({super.key});
 
   @override
-  State<ElectronicTasbihScreen> createState() => _ElectronicTasbihScreenState();
+  ConsumerState<ElectronicTasbihScreen> createState() =>
+      _ElectronicTasbihScreenState();
 }
 
-class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
+class _ElectronicTasbihScreenState
+    extends ConsumerState<ElectronicTasbihScreen> {
+  static const _builtInDhikr = [
+    'أَسْتَغْفِرُ اللَّهَ',
+    'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ',
+    'سُبْحَانَ اللَّهِ',
+    'الْحَمْدُ لِلَّهِ',
+    'اللَّهُ أَكْبَرُ',
+    'لَا إِلَهَ إِلَّا اللَّهُ',
+    'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+    'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
+  ];
+
   int _counter = 0;
   int _target = 100;
-  int _totalSessionCount = 0;
+  int _totalSessionCount = 0; // total for today (persisted per day)
   bool _hapticEnabled = true;
 
-  late List<String> _dhikrList;
+  final List<String> _customDhikr = [];
   late String _activeDhikr;
+
+  late final AzkarRepository _repo;
+  Timer? _saveDebounce;
+  bool _loaded = false;
+  bool _dirty = false;
+
+  List<String> get _dhikrList => [..._customDhikr, ..._builtInDhikr];
+
+  static String _todayStr() {
+    final d = DateTime.now();
+    return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
     super.initState();
-    _dhikrList = [
-      'أَسْتَغْفِرُ اللَّهَ',
-      'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ',
-      'سُبْحَانَ اللَّهِ',
-      'الْحَمْدُ لِلَّهِ',
-      'اللَّهُ أَكْبَرُ',
-      'لَا إِلَهَ إِلَّا اللَّهُ',
-      'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
-      'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
-    ];
-    _activeDhikr = _dhikrList[0];
+    _activeDhikr = _builtInDhikr[0];
+    _repo = ref.read(azkarRepositoryProvider);
+    _restore();
+  }
+
+  @override
+  void dispose() {
+    _saveDebounce?.cancel();
+    if (_dirty) {
+      // Flush pending changes (fire-and-forget; repo outlives the widget).
+      _repo.saveTasbihState(_snapshot());
+    }
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    TasbihState? saved;
+    try {
+      saved = await _repo.loadTasbihState();
+    } catch (_) {
+      saved = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (saved != null) {
+        _customDhikr
+          ..clear()
+          ..addAll(saved.customDhikr);
+        _counter = saved.counter;
+        _target = saved.target;
+        _hapticEnabled = saved.hapticEnabled;
+        final active = saved.activeDhikr;
+        if (active != null && _dhikrList.contains(active)) {
+          _activeDhikr = active;
+        }
+        _totalSessionCount =
+            saved.totalDate == _todayStr() ? saved.todayTotal : 0;
+      }
+      _loaded = true;
+    });
+  }
+
+  TasbihState _snapshot() => TasbihState(
+        counter: _counter,
+        target: _target,
+        activeDhikr: _activeDhikr,
+        hapticEnabled: _hapticEnabled,
+        customDhikr: List.unmodifiable(_customDhikr),
+        todayTotal: _totalSessionCount,
+        totalDate: _todayStr(),
+      );
+
+  /// Debounced save so rapid taps don't hammer the database.
+  void _persist() {
+    if (!_loaded) return;
+    _dirty = true;
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 400), () {
+      _dirty = false;
+      _repo.saveTasbihState(_snapshot());
+    });
+  }
+
+  /// setState + persist.
+  void _update(VoidCallback fn) {
+    setState(fn);
+    _persist();
   }
 
   Future<void> _triggerVibration({int durationMs = 45}) async {
@@ -48,8 +135,9 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
   }
 
   void _increment() {
+    if (!_loaded) return;
     _triggerVibration(durationMs: 40);
-    setState(() {
+    _update(() {
       _counter++;
       _totalSessionCount++;
     });
@@ -63,7 +151,7 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
   void _decrement() {
     if (_counter > 0) {
       _triggerVibration(durationMs: 25);
-      setState(() {
+      _update(() {
         _counter--;
         if (_totalSessionCount > 0) _totalSessionCount--;
       });
@@ -85,7 +173,7 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () {
-              setState(() => _counter = 0);
+              _update(() => _counter = 0);
               Navigator.pop(context);
             },
             child: const Text('تصفير'),
@@ -129,8 +217,8 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
             onPressed: () {
               final text = controller.text.trim();
               if (text.isNotEmpty) {
-                setState(() {
-                  _dhikrList.insert(0, text);
+                _update(() {
+                  if (!_dhikrList.contains(text)) _customDhikr.insert(0, text);
                   _activeDhikr = text;
                   _counter = 0;
                 });
@@ -169,7 +257,7 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
                   title: Text(t == 0 ? 'مفتوح (بدون هدف محدد)' : '$t مرة'),
                   trailing: isSelected ? const Icon(Icons.check, color: AppColors.emerald) : null,
                   onTap: () {
-                    setState(() => _target = t);
+                    _update(() => _target = t);
                     Navigator.pop(context);
                   },
                 );
@@ -203,7 +291,7 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('إجمالي تسبيحات الجلسة الحالية: $_totalSessionCount تسبيحة'),
+                  content: Text('إجمالي تسبيحات اليوم: $_totalSessionCount تسبيحة'),
                   backgroundColor: AppColors.primary,
                 ),
               );
@@ -243,7 +331,8 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
                     final isSelected = d == _activeDhikr;
                     return GestureDetector(
                       onTap: () {
-                        setState(() {
+                        if (d == _activeDhikr) return;
+                        _update(() {
                           _activeDhikr = d;
                           _counter = 0;
                         });
@@ -413,7 +502,7 @@ class _ElectronicTasbihScreenState extends State<ElectronicTasbihScreen> {
                     ),
                     tooltip: 'الاهتزاز عند التسبيح',
                     onPressed: () {
-                      setState(() => _hapticEnabled = !_hapticEnabled);
+                      _update(() => _hapticEnabled = !_hapticEnabled);
                     },
                   ),
 

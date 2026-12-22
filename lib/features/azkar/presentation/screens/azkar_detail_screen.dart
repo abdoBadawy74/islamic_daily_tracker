@@ -244,27 +244,12 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                           else
                             DhikrCounterWidget(
                               item: item,
-                              onIncrement: () async {
-                                final willComplete =
-                                    item.currentCount + 1 >= item.repetitions;
-                                await actions.incrementDhikr(
-                                  item,
-                                  widget.category.id,
-                                );
-                                if (willComplete &&
-                                    index < items.length - 1 &&
-                                    mounted) {
-                                  await Future.delayed(
-                                    const Duration(milliseconds: 220),
-                                  );
-                                  if (mounted && _pageController.hasClients) {
-                                    _pageController.nextPage(
-                                      duration: const Duration(milliseconds: 300),
-                                      curve: Curves.easeOutCubic,
-                                    );
-                                  }
-                                }
-                              },
+                              onIncrement: () => _increment(
+                                actions,
+                                item,
+                                index,
+                                items.length,
+                              ),
                               onReset: () {
                                 actions.resetDhikr(item, widget.category.id);
                               },
@@ -309,6 +294,27 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text('خطأ: $err')),
       ),
+    );
+  }
+
+  /// Increments [item]; when that tap completes it, advances to the next
+  /// dhikr exactly once (only if the user is still on that page).
+  Future<void> _increment(
+    AzkarActions actions,
+    AzkarItem item,
+    int index,
+    int totalItems,
+  ) async {
+    final completedNow =
+        await actions.incrementDhikr(item, widget.category.id);
+    if (!completedNow || index >= totalItems - 1 || !mounted) return;
+    await Future.delayed(const Duration(milliseconds: 220));
+    if (!mounted || !_pageController.hasClients) return;
+    if (_currentIndex != index) return;
+    _pageController.animateToPage(
+      index + 1,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -459,20 +465,7 @@ class _AzkarDetailScreenState extends ConsumerState<AzkarDetailScreen> {
                     fontSize: 13,
                   ),
                 ),
-                onPressed: () async {
-                  final willComplete =
-                      item.currentCount + 1 >= item.repetitions;
-                  await actions.incrementDhikr(item, widget.category.id);
-                  if (willComplete && index < totalItems - 1 && mounted) {
-                    await Future.delayed(const Duration(milliseconds: 220));
-                    if (mounted && _pageController.hasClients) {
-                      _pageController.nextPage(
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOutCubic,
-                      );
-                    }
-                  }
-                },
+                onPressed: () => _increment(actions, item, index, totalItems),
               ),
             ),
           if (isDone) const Spacer(),

@@ -14,17 +14,28 @@ class AzkarScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('الأذكار والأدعية'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.fingerprint_rounded),
-            tooltip: 'المسبحة الإلكترونية',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const ElectronicTasbihScreen(),
+          Builder(
+            builder: (ctx) => Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: IconTheme.of(ctx).color,
                 ),
-              );
-            },
+                icon: const Icon(Icons.touch_app_rounded),
+                label: const Text(
+                  'المسبحة',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ElectronicTasbihScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ],
       ),

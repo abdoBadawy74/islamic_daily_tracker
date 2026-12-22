@@ -13,14 +13,21 @@ import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.d
 import 'package:islamic_daily_tracker/features/quran/services/quran_audio_service.dart';
 
 class SurahDetailScreen extends ConsumerStatefulWidget {
+  /// The surah the user explicitly opened. When the initial page shows more
+  /// than one surah, this one is selected (if it is on that page).
   final SurahInfo surah;
   final int? initialPage;
+
+  /// Optional ayah (within [surah]) to select initially, e.g. from a search
+  /// result or a bookmark.
+  final int? initialAyah;
   final bool openGharibOnLoad;
 
   const SurahDetailScreen({
     super.key,
     required this.surah,
     this.initialPage,
+    this.initialAyah,
     this.openGharibOnLoad = false,
   });
 
@@ -45,16 +52,30 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
   bool _isLoadingAudio = false;
   int _currentPlayingAyah = 1;
 
+  /// Target of a programmatic navigation (index / search / bookmark), used to
+  /// pick the right surah and ayah when the page change is reported.
+  ({int page, int? surahNumber, int? ayahNumber})? _pendingTarget;
+
+  /// True until the surah/ayah were resolved against the loaded page data.
+  bool _needsInitialSync = true;
+
   @override
   void initState() {
     super.initState();
-    _currentSurah = widget.surah;
     _currentPage = (widget.initialPage ?? widget.surah.startPage).clamp(1, 604);
-    _currentSurah = QuranData.surahs.lastWhere(
-      (s) => s.startPage <= _currentPage,
-      orElse: () => widget.surah,
+    _currentSurah = widget.surah;
+    _currentPlayingAyah = widget.initialAyah ?? 1;
+    _pendingTarget = (
+      page: _currentPage,
+      surahNumber: widget.surah.number,
+      ayahNumber: widget.initialAyah,
     );
     _pageController = PageController(initialPage: _currentPage - 1);
+    final pages = ref.read(allQuranPagesProvider).valueOrNull;
+    if (pages != null) {
+      _applyPageSelection(_currentPage, pages);
+      _needsInitialSync = false;
+    }
 
     _audioService.onAyahChanged = (ayahNum) {
       if (!mounted) return;
@@ -84,19 +105,118 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
   @override
   void dispose() {
     _audioService.stop();
+    // The audio service is a singleton: drop callbacks that capture this State.
+    _audioService.onAyahChanged = null;
+    _audioService.onPlaybackStateChanged = null;
+    _audioService.onError = null;
     _pageController.dispose();
     super.dispose();
   }
 
-  void _goToPage(int pageNumber, {bool animate = true}) {
+  static SurahInfo _surahByNumber(int number) => QuranData.surahs.firstWhere(
+    (s) => s.number == number,
+    orElse: () => QuranData.surahs.first,
+  );
+
+  /// Resolves which surah/ayah is "current" for [page] (must be called inside
+  /// setState or before the first build).
+  ///
+  /// - If a programmatic target for this page names a surah present on the
+  ///   page, that surah (and ayah) wins.
+  /// - Otherwise the surah of the first ayah shown on the page is used.
+  /// - When the surah changes (or audio isn't playing) the selected ayah is
+  ///   reset to the first ayah of that surah on the page, so bookmarks and
+  ///   playback start from what the user is looking at.
+  void _applyPageSelection(int page, Map<int, List<MushafAyahItem>>? pages) {
+    // Only consume the pending target when its page is reached (animated
+    // jumps report intermediate pages first).
+    final pending = _pendingTarget?.page == page ? _pendingTarget : null;
+    if (pending != null) _pendingTarget = null;
+    _currentPage = page;
+
+    final items = pages?[page] ?? const <MushafAyahItem>[];
+    if (items.isEmpty) {
+      // Page data not loaded yet: best effort based on surah start pages.
+      final fallback = pending?.surahNumber != null
+          ? _surahByNumber(pending!.surahNumber!)
+          : QuranData.surahs.lastWhere(
+              (s) => s.startPage <= page,
+              orElse: () => QuranData.surahs.first,
+            );
+      if (fallback.number != _currentSurah.number) {
+        _currentSurah = fallback;
+        _currentPlayingAyah = pending?.ayahNumber ?? 1;
+      } else if (pending?.ayahNumber != null) {
+        _currentPlayingAyah = pending!.ayahNumber!;
+      }
+      return;
+    }
+
+    MushafAyahItem? pick;
+    final prefSurah = pending?.surahNumber;
+    final prefAyah = pending?.ayahNumber;
+    if (prefSurah != null) {
+      for (final it in items) {
+        if (it.surahNumber == prefSurah &&
+            (prefAyah == null || it.ayah.numberInSurah == prefAyah)) {
+          pick = it;
+          break;
+        }
+      }
+      if (pick == null && prefAyah != null) {
+        for (final it in items) {
+          if (it.surahNumber == prefSurah) {
+            pick = it;
+            break;
+          }
+        }
+      }
+    }
+    final explicit = pick != null;
+    pick ??= items.first;
+
+    final surahChanged = pick.surahNumber != _currentSurah.number;
+    _currentSurah = _surahByNumber(pick.surahNumber);
+    if (explicit || surahChanged || !_isPlaying) {
+      _currentPlayingAyah = pick.ayah.numberInSurah;
+    }
+  }
+
+  /// Ayah to store in a bookmark for the current page: the selected ayah if
+  /// it is on this page, otherwise the first ayah of the current surah here.
+  int _bookmarkAyahFor(Map<int, List<MushafAyahItem>> pagesMap) {
+    final items = pagesMap[_currentPage] ?? const <MushafAyahItem>[];
+    final ofSurah = items
+        .where((i) => i.surahNumber == _currentSurah.number)
+        .toList();
+    if (ofSurah.isEmpty) return _currentPlayingAyah;
+    if (ofSurah.any((i) => i.ayah.numberInSurah == _currentPlayingAyah)) {
+      return _currentPlayingAyah;
+    }
+    return ofSurah.first.ayah.numberInSurah;
+  }
+
+  void _goToPage(
+    int pageNumber, {
+    bool animate = true,
+    int? surahNumber,
+    int? ayahNumber,
+  }) {
     final target = pageNumber.clamp(1, 604);
     final idx = target - 1;
+    final pages = ref.read(allQuranPagesProvider).valueOrNull;
+    final pageWillChange = target != _currentPage;
     setState(() {
-      _currentPage = target;
-      _currentSurah = QuranData.surahs.lastWhere(
-        (s) => s.startPage <= target,
-        orElse: () => QuranData.surahs.first,
+      final targetInfo = (
+        page: target,
+        surahNumber: surahNumber,
+        ayahNumber: ayahNumber,
       );
+      _pendingTarget = targetInfo;
+      _applyPageSelection(target, pages);
+      // Keep the target pending so the onPageChanged fired by the controller
+      // (only when the page actually changes) resolves the same selection.
+      _pendingTarget = pageWillChange ? targetInfo : null;
     });
     if (_pageController.hasClients) {
       if (animate) {
@@ -141,12 +261,36 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
 
   static String _getJuzArabicName(int juz) {
     const juzNames = [
-      'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس',
-      'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر',
-      'الحادي عشر', 'الثاني عشر', 'الثالث عشر', 'الرابع عشر', 'الخامس عشر',
-      'السادس عشر', 'السابع عشر', 'الثامن عشر', 'التاسع عشر', 'العشرون',
-      'الحادي والعشرون', 'الثاني والعشرون', 'الثالث والعشرون', 'الرابع والعشرون', 'الخامس والعشرون',
-      'السادس والعشرون', 'السابع والعشرون', 'الثامن والعشرون', 'التاسع والعشرون', 'الثلاثون',
+      'الأول',
+      'الثاني',
+      'الثالث',
+      'الرابع',
+      'الخامس',
+      'السادس',
+      'السابع',
+      'الثامن',
+      'التاسع',
+      'العاشر',
+      'الحادي عشر',
+      'الثاني عشر',
+      'الثالث عشر',
+      'الرابع عشر',
+      'الخامس عشر',
+      'السادس عشر',
+      'السابع عشر',
+      'الثامن عشر',
+      'التاسع عشر',
+      'العشرون',
+      'الحادي والعشرون',
+      'الثاني والعشرون',
+      'الثالث والعشرون',
+      'الرابع والعشرون',
+      'الخامس والعشرون',
+      'السادس والعشرون',
+      'السابع والعشرون',
+      'الثامن والعشرون',
+      'التاسع والعشرون',
+      'الثلاثون',
     ];
     if (juz >= 1 && juz <= 30) return juzNames[juz - 1];
     return toArabicDigits(juz);
@@ -166,6 +310,20 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
         children: [
           allPagesAsync.when(
             data: (pagesMap) {
+              if (_needsInitialSync) {
+                _needsInitialSync = false;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  setState(() {
+                    _pendingTarget = (
+                      page: _currentPage,
+                      surahNumber: _currentSurah.number,
+                      ayahNumber: widget.initialAyah,
+                    );
+                    _applyPageSelection(_currentPage, pagesMap);
+                  });
+                });
+              }
               if (widget.openGharibOnLoad && !_didAutoOpenGharib) {
                 _didAutoOpenGharib = true;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -182,13 +340,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                   itemCount: 604,
                   onPageChanged: (index) {
                     final pageNum = index + 1;
-                    setState(() {
-                      _currentPage = pageNum;
-                      _currentSurah = QuranData.surahs.lastWhere(
-                        (s) => s.startPage <= pageNum,
-                        orElse: () => QuranData.surahs.first,
-                      );
-                    });
+                    setState(() => _applyPageSelection(pageNum, pagesMap));
                   },
                   itemBuilder: (context, index) {
                     final pageNumber = index + 1;
@@ -221,8 +373,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                 ],
               ),
             ),
-            error: (err, _) =>
-                Center(child: Text('خطأ في تحميل المصحف: $err')),
+            error: (err, _) => Center(child: Text('خطأ في تحميل المصحف: $err')),
           ),
 
           if (_showOverlay)
@@ -278,7 +429,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
             border: Border.all(color: _palette.borderOuter, width: 2.0),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: _palette.isDark ? 0.35 : 0.08),
+                color: Colors.black.withValues(
+                  alpha: _palette.isDark ? 0.35 : 0.08,
+                ),
                 blurRadius: 12,
                 offset: const Offset(0, 3),
               ),
@@ -394,7 +547,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                             color: _palette.badgeBg,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: _palette.borderOuter.withValues(alpha: 0.5),
+                              color: _palette.borderOuter.withValues(
+                                alpha: 0.5,
+                              ),
                             ),
                           ),
                           child: Text(
@@ -408,7 +563,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                           ),
                         ),
                         Text(
-                          gharibReady ? 'رقم الآية لغريب القرآن' : 'مصحف المدينة',
+                          gharibReady
+                              ? 'رقم الآية لغريب القرآن'
+                              : 'مصحف المدينة',
                           style: TextStyle(
                             fontSize: 9.0,
                             color: _palette.badgeText.withValues(alpha: 0.65),
@@ -472,8 +629,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
           .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
       return sum + clean.length + 3;
     });
-    final surahStarts =
-        pageAyahs.where((e) => e.ayah.numberInSurah == 1).length;
+    final surahStarts = pageAyahs
+        .where((e) => e.ayah.numberInSurah == 1)
+        .length;
     final usableHeight = (maxHeight - surahStarts * 76.0).clamp(240.0, 900.0);
     // Target ~15 visual lines on a full Madinah page
     final area = usableHeight * maxWidth;
@@ -503,10 +661,12 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       for (final item in segment) {
         final ayah = item.ayah;
         final displayText = ayah.getUthmaniTextForSurah(item.surahNumber);
-        final isPlaying = _isPlaying &&
+        final isPlaying =
+            _isPlaying &&
             item.surahNumber == _currentSurah.number &&
             ayah.numberInSurah == _currentPlayingAyah;
-        final hasGharib = _highlightGharib &&
+        final hasGharib =
+            _highlightGharib &&
             gharibReady &&
             tafsirRepo.hasGharibCached(item.surahNumber, ayah.numberInSurah);
 
@@ -533,8 +693,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               backgroundColor: isPlaying
                   ? AppColors.emerald.withValues(alpha: 0.25)
                   : Colors.transparent,
-              decoration:
-                  hasGharib ? TextDecoration.underline : TextDecoration.none,
+              decoration: hasGharib
+                  ? TextDecoration.underline
+                  : TextDecoration.none,
               decorationStyle: TextDecorationStyle.dotted,
               decorationColor: _palette.accent.withValues(alpha: 0.4),
               decorationThickness: 0.9,
@@ -566,15 +727,18 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               ),
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 0.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4.5,
+                  vertical: 0.5,
+                ),
                 decoration: BoxDecoration(
                   shape: BoxShape.rectangle,
                   borderRadius: BorderRadius.circular(14),
                   color: isPlaying
                       ? AppColors.emerald
                       : hasGharib
-                          ? _palette.accent.withValues(alpha: 0.16)
-                          : _palette.badgeBg,
+                      ? _palette.accent.withValues(alpha: 0.16)
+                      : _palette.badgeBg,
                   border: Border.all(
                     color: isPlaying ? AppColors.emerald : _palette.borderOuter,
                     width: 1.0,
@@ -699,10 +863,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
             ),
             Text(
               '۞',
-              style: TextStyle(
-                color: _palette.borderInner,
-                fontSize: 16,
-              ),
+              style: TextStyle(color: _palette.borderInner, fontSize: 16),
             ),
           ],
         ),
@@ -718,7 +879,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
         style: TextStyle(
           fontFamily: 'UthmanicHafs',
           fontSize: _fontSize + 2,
-          color: _palette.isDark ? _palette.borderInner : const Color(0xFF143C29),
+          color: _palette.isDark
+              ? _palette.borderInner
+              : const Color(0xFF143C29),
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -766,8 +929,11 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const Icon(Icons.arrow_drop_down,
-                            color: AppColors.goldLight, size: 18),
+                        const Icon(
+                          Icons.arrow_drop_down,
+                          color: AppColors.goldLight,
+                          size: 18,
+                        ),
                       ],
                     ),
                     Text(
@@ -782,20 +948,27 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.auto_stories_rounded,
-                  color: AppColors.goldLight),
+              icon: const Icon(
+                Icons.auto_stories_rounded,
+                color: AppColors.goldLight,
+              ),
               tooltip: 'غريب القرآن والتفسير للصفحة',
               onPressed: () =>
                   _openPageStudySheet(pagesMap[_currentPage] ?? []),
             ),
             IconButton(
-              icon: const Icon(Icons.search_rounded, color: AppColors.goldLight),
+              icon: const Icon(
+                Icons.search_rounded,
+                color: AppColors.goldLight,
+              ),
               tooltip: 'بحث في القرآن الكريم',
               onPressed: _openSearchSheet,
             ),
             IconButton(
-              icon: const Icon(Icons.palette_outlined,
-                  color: AppColors.goldLight),
+              icon: const Icon(
+                Icons.palette_outlined,
+                color: AppColors.goldLight,
+              ),
               tooltip: 'المظهر وحجم الخط',
               onPressed: _showAppearanceSheet,
             ),
@@ -808,26 +981,31 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               ),
               tooltip: 'حفظ العلامة المرجعية',
               onPressed: () async {
+                final page = _currentPage;
+                final surah = _currentSurah;
+                final ayahNum = _bookmarkAyahFor(pagesMap);
                 await ref
                     .read(mushafBookmarksProvider.notifier)
                     .toggleBookmark(
-                      page: _currentPage,
-                      surahNumber: _currentSurah.number,
-                      surahName: _currentSurah.nameArabic,
-                      ayahNumber: _currentPlayingAyah,
+                      page: page,
+                      surahNumber: surah.number,
+                      surahName: surah.nameArabic,
+                      ayahNumber: ayahNum,
                     );
-                await actions.updateLastPosition(
-                  surahNumber: _currentSurah.number,
-                  surahName: _currentSurah.nameArabic,
-                  ayahNumber: _currentPlayingAyah,
-                );
+                if (!isBookmarked) {
+                  await actions.updateLastPosition(
+                    surahNumber: surah.number,
+                    surahName: surah.nameArabic,
+                    ayahNumber: ayahNum,
+                  );
+                }
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       isBookmarked
-                          ? 'تمت إزالة العلامة من صفحة $_currentPage'
-                          : 'تم حفظ صفحة $_currentPage (سورة ${_currentSurah.nameArabic}) في العلامات',
+                          ? 'تمت إزالة العلامة من صفحة ${toArabicDigits(page)}'
+                          : 'تم حفظ صفحة ${toArabicDigits(page)} (سورة ${surah.nameArabic}، الآية ${toArabicDigits(ayahNum)}) في العلامات',
                     ),
                     backgroundColor: AppColors.primary,
                     duration: const Duration(seconds: 2),
@@ -847,9 +1025,15 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.97),
-        border: Border(top: BorderSide(color: AppColors.gold.withValues(alpha: 0.4))),
+        border: Border(
+          top: BorderSide(color: AppColors.gold.withValues(alpha: 0.4)),
+        ),
         boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, -3)),
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 8,
+            offset: Offset(0, -3),
+          ),
         ],
       ),
       child: SafeArea(
@@ -862,8 +1046,11 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.arrow_forward_ios_rounded,
-                        size: 16, color: AppColors.primary),
+                    icon: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
                     tooltip: 'الصفحة السابقة',
                     onPressed: () => _goToPage(_currentPage - 1),
                   ),
@@ -871,8 +1058,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: 3.5,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 6),
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
+                        ),
                       ),
                       child: Slider(
                         value: _currentPage.toDouble(),
@@ -880,13 +1068,17 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                         max: 604.0,
                         activeColor: AppColors.primary,
                         inactiveColor: AppColors.beigeDark,
-                        onChanged: (val) => _goToPage(val.toInt(), animate: false),
+                        onChanged: (val) =>
+                            _goToPage(val.toInt(), animate: false),
                       ),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_rounded,
-                        size: 16, color: AppColors.primary),
+                    icon: const Icon(
+                      Icons.arrow_back_ios_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
                     tooltip: 'الصفحة التالية',
                     onPressed: () => _goToPage(_currentPage + 1),
                   ),
@@ -907,8 +1099,10 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                           );
                         },
                         icon: const Icon(Icons.add_task_rounded, size: 15),
-                        label: const Text('تسجيل',
-                            style: TextStyle(fontSize: 11.5)),
+                        label: const Text(
+                          'تسجيل',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryDark,
                           padding: const EdgeInsets.symmetric(
@@ -924,8 +1118,11 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                       OutlinedButton.icon(
                         onPressed: () =>
                             _openPageStudySheet(pagesMap[_currentPage] ?? []),
-                        icon: const Icon(Icons.menu_book_rounded,
-                            size: 15, color: AppColors.goldDark),
+                        icon: const Icon(
+                          Icons.menu_book_rounded,
+                          size: 15,
+                          color: AppColors.goldDark,
+                        ),
                         label: const Text(
                           'غريب القرآن',
                           style: TextStyle(
@@ -947,70 +1144,91 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                       ),
                     ],
                   ),
-                  Row(
-                    children: [
-                      InkWell(
-                        onTap: _showReciterPicker,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 4, vertical: 4),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.mic_none_rounded,
-                                  size: 15, color: AppColors.primary),
-                              const SizedBox(width: 2),
-                              Text(
-                                _audioService.selectedReciter.nameArabic,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDark,
-                                ),
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: InkWell(
+                            onTap: _showReciterPicker,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.skip_previous_rounded,
-                            size: 20, color: AppColors.primary),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _audioService.previousAyah(),
-                      ),
-                      InkWell(
-                        onTap: _togglePlayPause,
-                        customBorder: const CircleBorder(),
-                        child: Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: const BoxDecoration(
-                            color: AppColors.emerald,
-                            shape: BoxShape.circle,
-                          ),
-                          child: _isLoadingAudio
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.mic_none_rounded,
+                                    size: 15,
+                                    color: AppColors.primary,
                                   ),
-                                )
-                              : Icon(
-                                  _isPlaying
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
+                                  const SizedBox(width: 2),
+                                  Flexible(
+                                    child: Text(
+                                      _audioService.selectedReciter.nameArabic,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.skip_next_rounded,
-                            size: 20, color: AppColors.primary),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _audioService.nextAyah(),
-                      ),
-                    ],
+                        IconButton(
+                          icon: const Icon(
+                            Icons.skip_previous_rounded,
+                            size: 20,
+                            color: AppColors.primary,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _audioService.previousAyah(),
+                        ),
+                        InkWell(
+                          onTap: _togglePlayPause,
+                          customBorder: const CircleBorder(),
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: const BoxDecoration(
+                              color: AppColors.emerald,
+                              shape: BoxShape.circle,
+                            ),
+                            child: _isLoadingAudio
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Icon(
+                                    _isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.skip_next_rounded,
+                            size: 20,
+                            color: AppColors.primary,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _audioService.nextAyah(),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1028,7 +1246,12 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => MushafIndexSheet(
         currentPage: _currentPage,
-        onSelectPage: (page) => _goToPage(page, animate: false),
+        onSelectPosition: (pos) => _goToPage(
+          pos.page,
+          animate: false,
+          surahNumber: pos.surahNumber,
+          ayahNumber: pos.ayahNumber,
+        ),
       ),
     );
   }
@@ -1039,7 +1262,12 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => MushafSearchSheet(
-        onSelectResult: (r) => _goToPage(r.page, animate: false),
+        onSelectResult: (r) => _goToPage(
+          r.page,
+          animate: false,
+          surahNumber: r.surahNumber,
+          ayahNumber: r.ayahNumber,
+        ),
       ),
     );
   }
@@ -1049,19 +1277,14 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => MushafPageStudySheet(
-        pageNumber: _currentPage,
-        pageAyahs: pageAyahs,
-      ),
+      builder: (_) =>
+          MushafPageStudySheet(pageNumber: _currentPage, pageAyahs: pageAyahs),
     );
   }
 
-  void _openAyahStudySheet(
-    AyahModel ayah,
-    int surahNumber,
-    String surahName,
-  ) {
-    final isPlayingThis = _isPlaying &&
+  void _openAyahStudySheet(AyahModel ayah, int surahNumber, String surahName) {
+    final isPlayingThis =
+        _isPlaying &&
         surahNumber == _currentSurah.number &&
         ayah.numberInSurah == _currentPlayingAyah;
 
@@ -1098,13 +1321,17 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
         },
         onBookmark: () async {
           Navigator.pop(sheetCtx);
-          await ref.read(mushafBookmarksProvider.notifier).toggleBookmark(
+          final updated = await ref
+              .read(mushafBookmarksProvider.notifier)
+              .setBookmark(
                 page: ayah.page,
                 surahNumber: surahNumber,
                 surahName: surahName,
                 ayahNumber: ayah.numberInSurah,
               );
-          await ref.read(quranActionsProvider).updateLastPosition(
+          await ref
+              .read(quranActionsProvider)
+              .updateLastPosition(
                 surahNumber: surahNumber,
                 surahName: surahName,
                 ayahNumber: ayah.numberInSurah,
@@ -1113,7 +1340,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'تم حفظ الآية ${ayah.numberInSurah} من سورة $surahName (ص ${ayah.page}) كعلامة توقف',
+                updated
+                    ? 'تم تحديث علامة صفحة ${toArabicDigits(ayah.page)} إلى الآية ${toArabicDigits(ayah.numberInSurah)} من سورة $surahName'
+                    : 'تم حفظ الآية ${toArabicDigits(ayah.numberInSurah)} من سورة $surahName (ص ${toArabicDigits(ayah.page)}) كعلامة توقف',
               ),
               backgroundColor: AppColors.primary,
             ),
@@ -1141,8 +1370,10 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                   children: [
                     const Text(
                       'المظهر وحجم خط مصحف المدينة',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Wrap(
@@ -1173,7 +1404,9 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                     Center(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: _palette.pageBg,
                           borderRadius: BorderRadius.circular(10),
@@ -1275,16 +1508,19 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                 return ListTile(
                   leading: Icon(
                     Icons.mic_none_rounded,
-                    color:
-                        isSelected ? AppColors.primary : AppColors.textSecondary,
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
                   ),
                   title: Text(
                     r.nameArabic,
                     style: TextStyle(
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                      color:
-                          isSelected ? AppColors.primary : AppColors.textPrimary,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.textPrimary,
                     ),
                   ),
                   trailing: isSelected

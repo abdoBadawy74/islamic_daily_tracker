@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
+import 'package:islamic_daily_tracker/features/quran/presentation/utils/quran_number_input.dart';
 import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.dart';
 
 class LogReadingDialog extends ConsumerStatefulWidget {
@@ -19,6 +20,12 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
   final _ayahController = TextEditingController();
   final _notesController = TextEditingController();
   late int _selectedSurahNumber;
+  bool _saving = false;
+
+  SurahInfo get _selectedSurah => QuranData.surahs.firstWhere(
+        (s) => s.number == _selectedSurahNumber,
+        orElse: () => QuranData.surahs.first,
+      );
 
   @override
   void initState() {
@@ -61,8 +68,10 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'يرجى إدخال عدد الأرباع';
-                  final n = int.tryParse(val);
-                  if (n == null || n <= 0) return 'يرجى إدخال رقم صحيح أكبر من 0';
+                  final n = QuranNumberInput.parseInt(val);
+                  if (n == null || n <= 0) return 'يرجى إدخال رقم صحيح أكبر من ٠';
+                  // A full khatma is 240 quarters; anything larger is a typo.
+                  if (n > 240) return 'الحد الأقصى ٢٤٠ ربعًا (ختمة كاملة)';
                   return null;
                 },
               ),
@@ -82,7 +91,13 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                   );
                 }).toList(),
                 onChanged: (val) {
-                  if (val != null) setState(() => _selectedSurahNumber = val);
+                  if (val != null) {
+                    setState(() => _selectedSurahNumber = val);
+                    // Re-validate the ayah field against the new surah.
+                    if (_ayahController.text.trim().isNotEmpty) {
+                      _formKey.currentState?.validate();
+                    }
+                  }
                 },
               ),
               const SizedBox(height: 14),
@@ -91,10 +106,21 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
               TextFormField(
                 controller: _ayahController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'رقم آخر آية وصلت إليها (اختياري)',
-                  prefixIcon: Icon(Icons.tag),
+                  helperText:
+                      'سورة ${_selectedSurah.nameArabic}: ١ - ${_selectedSurah.ayahCount}',
+                  prefixIcon: const Icon(Icons.tag),
                 ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) return null;
+                  final n = QuranNumberInput.parseInt(val);
+                  final max = _selectedSurah.ayahCount;
+                  if (n == null || n < 1 || n > max) {
+                    return 'رقم الآية يجب أن يكون بين ١ و $max';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 14),
 
@@ -117,38 +143,55 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
           child: const Text('إلغاء'),
         ),
         ElevatedButton(
-          onPressed: _saveReading,
-          child: const Text('تسجيل'),
+          onPressed: _saving ? null : _saveReading,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('تسجيل'),
         ),
       ],
     );
   }
 
-  void _saveReading() async {
+  Future<void> _saveReading() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final pages = int.parse(_pagesController.text.trim());
-    final ayah = int.tryParse(_ayahController.text.trim());
+    final pages = QuranNumberInput.parseInt(_pagesController.text)!;
+    final ayah = QuranNumberInput.parseInt(_ayahController.text);
     final notes = _notesController.text.trim();
-    final surah = QuranData.surahs.firstWhere((s) => s.number == _selectedSurahNumber);
+    final surah = _selectedSurah;
 
-    final actions = ref.read(quranActionsProvider);
-    await actions.logReading(
-      pagesRead: pages,
-      surahNumber: _selectedSurahNumber,
-      surahName: surah.nameArabic,
-      ayahNumber: ayah,
-      notes: notes.isNotEmpty ? notes : null,
-    );
-
-    if (mounted) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('بارك الله فيك، تم تسجيل قراءة $pages ربع من سورة ${surah.nameArabic}'),
-          backgroundColor: AppColors.primary,
-        ),
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      await ref.read(quranActionsProvider).logReading(
+            pagesRead: pages,
+            surahNumber: surah.number,
+            surahName: surah.nameArabic,
+            ayahNumber: ayah,
+            notes: notes.isNotEmpty ? notes : null,
+          );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ القراءة، حاول مرة أخرى')),
       );
+      return;
     }
+
+    if (!mounted) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('بارك الله فيك، تم تسجيل قراءة $pages ربع من سورة ${surah.nameArabic}'),
+        backgroundColor: AppColors.primary,
+      ),
+    );
   }
 }

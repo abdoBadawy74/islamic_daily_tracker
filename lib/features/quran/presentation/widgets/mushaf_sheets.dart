@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/quran/data/quran_repository.dart';
+import 'package:islamic_daily_tracker/features/quran/presentation/utils/quran_number_input.dart';
 import 'package:islamic_daily_tracker/features/quran/data/quran_tafsir_repository.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.dart';
@@ -105,6 +106,17 @@ class MushafThemePalette {
   );
 
   static const List<MushafThemePalette> all = [madinah, sepia, pureWhite, night];
+}
+
+/// A navigation target inside the Mushaf. [surahNumber]/[ayahNumber] are set
+/// when the source knows them (surah index, juz/hizb start, bookmark) so the
+/// reader can select the right surah on pages that contain several.
+class MushafPosition {
+  final int page;
+  final int? surahNumber;
+  final int? ayahNumber;
+
+  const MushafPosition(this.page, {this.surahNumber, this.ayahNumber});
 }
 
 String toArabicDigits(int number) {
@@ -228,11 +240,13 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
       maxChildSize: 0.94,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -452,11 +466,13 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
       maxChildSize: 0.92,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -664,13 +680,13 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
 /// 3-tab quick index sheet: السور (114) | الأجزاء (30) | الأحزاب (60) / صفحة
 class MushafIndexSheet extends ConsumerStatefulWidget {
   final int currentPage;
-  final ValueChanged<int> onSelectPage;
+  final ValueChanged<MushafPosition> onSelectPosition;
   final int initialTab;
 
   const MushafIndexSheet({
     super.key,
     required this.currentPage,
-    required this.onSelectPage,
+    required this.onSelectPosition,
     this.initialTab = 0,
   });
 
@@ -680,11 +696,23 @@ class MushafIndexSheet extends ConsumerStatefulWidget {
 
 class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
   final _pageController = TextEditingController();
+  String? _pageError;
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _submitPage(String val) {
+    final p = QuranNumberInput.parseInt(val);
+    if (p == null || p < 1 || p > 604) {
+      setState(() => _pageError = 'من ١ إلى ٦٠٤');
+      return;
+    }
+    setState(() => _pageError = null);
+    Navigator.pop(context);
+    widget.onSelectPosition(MushafPosition(p));
   }
 
   @override
@@ -700,11 +728,13 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
         return DefaultTabController(
           length: 3,
           initialIndex: widget.initialTab,
-          child: Container(
-            decoration: const BoxDecoration(
-              color: AppColors.cardBg,
+          child: Material(
+            // Material (not a coloured Container) so ListTile ink is visible.
+            color: AppColors.cardBg,
+            shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 const SizedBox(height: 10),
@@ -733,24 +763,33 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                         ),
                       ),
                       SizedBox(
-                        width: 110,
-                        height: 36,
+                        width: 120,
                         child: TextField(
                           controller: _pageController,
                           keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.go,
                           textAlign: TextAlign.center,
-                          decoration: const InputDecoration(
-                            hintText: 'صفحة 1-604',
-                            contentPadding: EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'صفحة ١-٦٠٤',
+                            errorText: _pageError,
+                            errorStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 8),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.arrow_circle_left_outlined,
+                                  size: 20),
+                              tooltip: 'انتقال إلى الصفحة',
+                              onPressed: () =>
+                                  _submitPage(_pageController.text),
+                            ),
                           ),
-                          onSubmitted: (val) {
-                            final p = int.tryParse(val.trim());
-                            if (p != null && p >= 1 && p <= 604) {
-                              Navigator.pop(context);
-                              widget.onSelectPage(p);
+                          onChanged: (_) {
+                            if (_pageError != null) {
+                              setState(() => _pageError = null);
                             }
                           },
+                          onSubmitted: _submitPage,
                         ),
                       ),
                     ],
@@ -819,7 +858,11 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                             ),
                             onTap: () {
                               Navigator.pop(context);
-                              widget.onSelectPage(s.startPage);
+                              widget.onSelectPosition(MushafPosition(
+                                s.startPage,
+                                surahNumber: s.number,
+                                ayahNumber: 1,
+                              ));
                             },
                           );
                         },
@@ -874,7 +917,11 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 ),
                                 onTap: () {
                                   Navigator.pop(context);
-                                  widget.onSelectPage(j.page);
+                                  widget.onSelectPosition(MushafPosition(
+                                    j.page,
+                                    surahNumber: j.surahNumber,
+                                    ayahNumber: j.ayahNumber,
+                                  ));
                                 },
                               );
                             },
@@ -931,7 +978,11 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 ),
                                 onTap: () {
                                   Navigator.pop(context);
-                                  widget.onSelectPage(h.page);
+                                  widget.onSelectPosition(MushafPosition(
+                                    h.page,
+                                    surahNumber: h.surahNumber,
+                                    ayahNumber: h.ayahNumber,
+                                  ));
                                 },
                               );
                             },
@@ -994,11 +1045,13 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
       maxChildSize: 0.94,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -1091,9 +1144,9 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
 
 /// Bookmarks management sheet for saved Mushaf pages.
 class MushafBookmarksSheet extends ConsumerWidget {
-  final ValueChanged<int> onSelectPage;
+  final ValueChanged<MushafPosition> onSelectPosition;
 
-  const MushafBookmarksSheet({super.key, required this.onSelectPage});
+  const MushafBookmarksSheet({super.key, required this.onSelectPosition});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1163,7 +1216,11 @@ class MushafBookmarksSheet extends ConsumerWidget {
                       ),
                       onTap: () {
                         Navigator.pop(context);
-                        onSelectPage(b.page);
+                        onSelectPosition(MushafPosition(
+                          b.page,
+                          surahNumber: b.surahNumber,
+                          ayahNumber: b.ayahNumber,
+                        ));
                       },
                     );
                   },

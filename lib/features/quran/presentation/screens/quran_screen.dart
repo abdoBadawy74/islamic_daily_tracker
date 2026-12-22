@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
+import 'package:islamic_daily_tracker/features/quran/data/quran_repository.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/surah_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/widgets/mushaf_sheets.dart';
@@ -11,26 +12,49 @@ import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.d
 class QuranScreen extends ConsumerWidget {
   const QuranScreen({super.key});
 
+  /// Opens the Mushaf at [pos]. When the position names a surah it is
+  /// selected explicitly; otherwise the surah of the first ayah on the page.
   void _openPage(
     BuildContext context,
-    int page, {
+    WidgetRef ref,
+    MushafPosition pos, {
     bool openGharib = false,
   }) {
-    final surah = QuranData.surahs.lastWhere(
-      (s) => s.startPage <= page,
-      orElse: () => QuranData.surahs.first,
-    );
+    final page = pos.page.clamp(1, 604);
+    int? surahNumber = pos.surahNumber;
+    if (surahNumber == null) {
+      final items = ref.read(allQuranPagesProvider).valueOrNull?[page];
+      if (items != null && items.isNotEmpty) {
+        surahNumber = items.first.surahNumber;
+      }
+    }
+    final surah = surahNumber != null
+        ? QuranData.surahs.firstWhere(
+            (s) => s.number == surahNumber,
+            orElse: () => QuranData.surahs.first,
+          )
+        : QuranData.surahs.lastWhere(
+            (s) => s.startPage <= page,
+            orElse: () => QuranData.surahs.first,
+          );
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => SurahDetailScreen(
           surah: surah,
           initialPage: page,
+          initialAyah: pos.surahNumber != null ? pos.ayahNumber : null,
           openGharibOnLoad: openGharib,
         ),
       ),
     );
   }
+
+  static MushafPosition _posFromResult(QuranSearchResult r) => MushafPosition(
+        r.page,
+        surahNumber: r.surahNumber,
+        ayahNumber: r.ayahNumber,
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,7 +73,7 @@ class QuranScreen extends ConsumerWidget {
                 isScrollControlled: true,
                 backgroundColor: Colors.transparent,
                 builder: (_) => MushafSearchSheet(
-                  onSelectResult: (r) => _openPage(context, r.page),
+                  onSelectResult: (r) => _openPage(context, ref, _posFromResult(r)),
                 ),
               );
             },
@@ -64,7 +88,7 @@ class QuranScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 ),
                 builder: (_) => MushafBookmarksSheet(
-                  onSelectPage: (p) => _openPage(context, p),
+                  onSelectPosition: (pos) => _openPage(context, ref, pos),
                 ),
               );
             },
@@ -93,7 +117,7 @@ class QuranScreen extends ConsumerWidget {
                       builder: (_) => MushafIndexSheet(
                         currentPage: 1,
                         initialTab: 1,
-                        onSelectPage: (p) => _openPage(context, p),
+                        onSelectPosition: (pos) => _openPage(context, ref, pos),
                       ),
                     );
                   },
@@ -103,7 +127,12 @@ class QuranScreen extends ConsumerWidget {
                   icon: Icons.auto_stories_outlined,
                   label: 'غريب القرآن',
                   color: AppColors.goldDark,
-                  onTap: () => _openPage(context, 1, openGharib: true),
+                  onTap: () => _openPage(
+                    context,
+                    ref,
+                    const MushafPosition(1, surahNumber: 1, ayahNumber: 1),
+                    openGharib: true,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 _QuickToolChip(
@@ -116,7 +145,7 @@ class QuranScreen extends ConsumerWidget {
                       isScrollControlled: true,
                       backgroundColor: Colors.transparent,
                       builder: (_) => MushafSearchSheet(
-                        onSelectResult: (r) => _openPage(context, r.page),
+                        onSelectResult: (r) => _openPage(context, ref, _posFromResult(r)),
                       ),
                     );
                   },
@@ -134,7 +163,7 @@ class QuranScreen extends ConsumerWidget {
                             BorderRadius.vertical(top: Radius.circular(20)),
                       ),
                       builder: (_) => MushafBookmarksSheet(
-                        onSelectPage: (p) => _openPage(context, p),
+                        onSelectPosition: (pos) => _openPage(context, ref, pos),
                       ),
                     );
                   },

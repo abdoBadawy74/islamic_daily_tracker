@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
@@ -8,8 +11,8 @@ import 'package:islamic_daily_tracker/features/quran/data/quran_repository.dart'
 import 'package:uuid/uuid.dart';
 
 // Quran Text Repository & Surah Detail Providers
-final quranTextRepositoryProvider = Provider<QuranRepository>((ref) {
-  return QuranRepository();
+final quranTextRepositoryProvider = Provider<QuranTextRepository>((ref) {
+  return QuranTextRepository();
 });
 
 final allQuranPagesProvider = FutureProvider<Map<int, List<MushafAyahItem>>>((ref) async {
@@ -38,20 +41,66 @@ final filteredSurahsProvider = Provider<List<SurahInfo>>((ref) {
   }).toList();
 });
 
+/// Today's date (date-only). Rebuilds itself just after midnight so
+/// date-dependent providers never keep showing yesterday's data while the
+/// app stays open (overdue timers also fire when the app is resumed).
+final quranTodayProvider = Provider.autoDispose<DateTime>((ref) {
+  // Also follow the app-wide "today" (refreshed on resume by the shell).
+  ref.watch(todayProvider);
+  final now = DateTime.now();
+  final today = AppDateUtils.getDateOnly(now);
+  final nextMidnight = DateTime(today.year, today.month, today.day + 1);
+  final timer = Timer(
+    nextMidnight.difference(now) + const Duration(seconds: 1),
+    ref.invalidateSelf,
+  );
+  ref.onDispose(timer.cancel);
+  return today;
+});
+
+/// Last reading position (persists across days).
+final quranLastPositionProvider =
+    FutureProvider.autoDispose<QuranLastPosition?>((ref) async {
+  final repo = ref.watch(quranRepositoryProvider);
+  return repo.getLastPosition();
+});
+
+/// Effective daily target in quarters: the home "ورد القرآن" worship target
+/// when that worship exists, otherwise the app setting.
+Future<int> _resolveDailyTarget(Ref ref, QuranWirdWorship? wird) async {
+  if (wird != null) return wird.target;
+  final settings = await ref.read(appSettingsProvider.future);
+  return settings.dailyQuranTarget;
+}
+
 // Today's Quran Progress
 final todayQuranProgressProvider = FutureProvider.autoDispose<QuranProgress>((ref) async {
   final repo = ref.watch(quranRepositoryProvider);
-  final settings = await ref.watch(appSettingsProvider.future);
-  final today = AppDateUtils.getDateOnly(DateTime.now());
+  final today = ref.watch(quranTodayProvider);
+  // Recompute when settings or the home worship records change.
+  ref.watch(appSettingsProvider);
+  ref.watch(dailyRecordsProvider);
+  final lastPosition = await ref.watch(quranLastPositionProvider.future);
+
+  final wird = await repo.getQuranWirdWorship();
+  final target = await _resolveDailyTarget(ref, wird);
+  final homeValue =
+      wird != null ? await repo.getQuranWirdValue(wird.id, today) : 0;
 
   final existing = await repo.getProgressByDate(today);
-  if (existing != null) return existing;
+  final base = existing ??
+      QuranProgress(
+        id: const Uuid().v4(),
+        date: today,
+        pagesRead: 0,
+      );
 
-  return QuranProgress(
-    id: const Uuid().v4(),
-    date: today,
-    dailyTarget: settings.dailyQuranTarget,
-    pagesRead: 0,
+  return base.copyWith(
+    dailyTarget: target,
+    pagesRead: math.max(base.pagesRead, homeValue),
+    surahNumber: lastPosition?.surahNumber,
+    ayahNumber: lastPosition?.ayahNumber,
+    lastSurahName: lastPosition?.surahName,
   );
 });
 
@@ -61,12 +110,12 @@ final totalPagesReadProvider = FutureProvider.autoDispose<int>((ref) async {
   return repo.getTotalPagesRead();
 });
 
-// Reading History (last 30 records)
+// Reading History (last 60 days)
 final quranHistoryProvider = FutureProvider.autoDispose<List<QuranProgress>>((ref) async {
   final repo = ref.watch(quranRepositoryProvider);
-  final now = DateTime.now();
-  final start = now.subtract(const Duration(days: 60));
-  return repo.getProgressByDateRange(start, now);
+  final today = ref.watch(quranTodayProvider);
+  final start = today.subtract(const Duration(days: 60));
+  return repo.getProgressByDateRange(start, today);
 });
 
 // Quran Actions
@@ -76,6 +125,9 @@ class QuranActions {
 
   QuranActions(this._ref);
 
+  /// Adds [pagesRead] quarters to TODAY's reading (always computed fresh, so
+  /// it never writes into yesterday's row after midnight) and mirrors the
+  /// total into the home "ورد القرآن" daily record.
   Future<void> logReading({
     required int pagesRead,
     int? surahNumber,
@@ -85,42 +137,57 @@ class QuranActions {
   }) async {
     final repo = _ref.read(quranRepositoryProvider);
     final today = AppDateUtils.getDateOnly(DateTime.now());
-    final current = await _ref.read(todayQuranProgressProvider.future);
 
-    final updated = current.copyWith(
-      id: current.id.isEmpty ? _uuid.v4() : current.id,
+    final wird = await repo.getQuranWirdWorship();
+    final target = await _resolveDailyTarget(_ref, wird);
+    final homeValue =
+        wird != null ? await repo.getQuranWirdValue(wird.id, today) : 0;
+    final existing = await repo.getProgressByDate(today);
+
+    final total = math.max(existing?.pagesRead ?? 0, homeValue) + pagesRead;
+    final row = (existing ?? QuranProgress(id: _uuid.v4(), date: today)).copyWith(
       date: today,
-      pagesRead: current.pagesRead + pagesRead,
-      surahNumber: surahNumber ?? current.surahNumber,
-      ayahNumber: ayahNumber ?? current.ayahNumber,
-      lastSurahName: surahName ?? current.lastSurahName,
-      notes: notes ?? current.notes,
+      pagesRead: total,
+      dailyTarget: target,
+      surahNumber: surahNumber,
+      ayahNumber: ayahNumber,
+      lastSurahName: surahName,
+      notes: notes,
     );
+    await repo.saveProgress(row);
 
-    await repo.saveProgress(updated);
+    if (wird != null) {
+      await repo.upsertQuranWirdRecord(worship: wird, date: today, quarters: total);
+    }
+    if (surahNumber != null && surahName != null) {
+      await repo.saveLastPosition(QuranLastPosition(
+        surahNumber: surahNumber,
+        surahName: surahName,
+        ayahNumber: ayahNumber,
+      ));
+    }
+
+    _ref.invalidate(quranLastPositionProvider);
     _ref.invalidate(todayQuranProgressProvider);
     _ref.invalidate(totalPagesReadProvider);
     _ref.invalidate(quranHistoryProvider);
+    _ref.invalidate(dailyRecordsProvider);
   }
 
+  /// Remembers where the user stopped. Stored independently of the daily
+  /// rows so it is still shown on the next day.
   Future<void> updateLastPosition({
     required int surahNumber,
     required String surahName,
     int? ayahNumber,
   }) async {
     final repo = _ref.read(quranRepositoryProvider);
-    final today = AppDateUtils.getDateOnly(DateTime.now());
-    final current = await _ref.read(todayQuranProgressProvider.future);
-
-    final updated = current.copyWith(
-      id: current.id.isEmpty ? _uuid.v4() : current.id,
-      date: today,
+    await repo.saveLastPosition(QuranLastPosition(
       surahNumber: surahNumber,
+      surahName: surahName,
       ayahNumber: ayahNumber,
-      lastSurahName: surahName,
-    );
-
-    await repo.saveProgress(updated);
+    ));
+    _ref.invalidate(quranLastPositionProvider);
     _ref.invalidate(todayQuranProgressProvider);
   }
 }
