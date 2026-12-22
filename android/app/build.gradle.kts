@@ -7,7 +7,9 @@ plugins {
 
 android {
     namespace = "com.islamictracker.islamic_daily_tracker"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 0 }
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
