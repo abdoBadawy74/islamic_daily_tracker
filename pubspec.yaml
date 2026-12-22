@@ -52,6 +52,8 @@ dependencies:
   just_audio: ^0.10.6
   http: ^1.7.0
   flutter_timezone: ^5.1.1
+  font_awesome_flutter: ^11.0.0
+  quran_library: ^5.3.1+1
 
 dev_dependencies:
   integration_test:
@@ -59,6 +61,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
   riverpod_generator: ^2.6.3
   build_runner: ^2.4.14
 
