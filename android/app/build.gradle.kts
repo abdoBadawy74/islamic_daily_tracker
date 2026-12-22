@@ -6,6 +6,14 @@ plugins {
 }
 
 android {
+    // quran_library's recitation checking (Tasmee') is disabled in this app and
+    // only loads its speech engine when a session starts, so the ~85 MB of
+    // onnxruntime / sherpa-onnx native libraries are left out of the APK.
+    packaging {
+        jniLibs {
+            excludes += listOf("**/libonnxruntime.so", "**/libsherpa-onnx-*.so")
+        }
+    }
     namespace = "com.islamictracker.islamic_daily_tracker"
     compileSdk {
         version = release(37) { minorApiLevel = 0 }
