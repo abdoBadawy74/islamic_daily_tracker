@@ -9,6 +9,7 @@ import 'package:islamic_daily_tracker/core/services/firebase_messaging_service.d
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/theme/app_theme.dart';
 import 'package:islamic_daily_tracker/data/datasources/local/database_helper.dart';
+import 'package:islamic_daily_tracker/features/quran/services/quran_library_bootstrap.dart';
 import 'package:islamic_daily_tracker/features/splash/presentation/screens/splash_screen.dart';
 import 'package:islamic_daily_tracker/firebase_options.dart';
 
@@ -37,6 +38,11 @@ void main() async {
       child: IslamicDailyTrackerApp(),
     ),
   );
+
+  // quran_library (Mushaf pages): GetStorage + Qur'an data. Started after
+  // the splash so it never competes with it; the reader awaits the same
+  // future if opened earlier.
+  QuranLibraryBootstrap.warmUpLater();
 }
 
 class IslamicDailyTrackerApp extends ConsumerStatefulWidget {

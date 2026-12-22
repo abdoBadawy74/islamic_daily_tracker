@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
@@ -24,7 +25,26 @@ class QuranAudioService {
   static final QuranAudioService _instance = QuranAudioService._internal();
   factory QuranAudioService() => _instance;
 
-  final AudioPlayer _player = AudioPlayer();
+  /// Created on first playback, so opening the Mushaf without listening
+  /// never allocates a platform player.
+  AudioPlayer? _playerOrNull;
+
+  AudioPlayer get _player => _playerOrNull ??= _createPlayer();
+
+  AudioPlayer _createPlayer() {
+    final player = AudioPlayer();
+    player.onPlayerStateChanged.listen((state) {
+      final isNowPlaying = state == PlayerState.playing;
+      if (_isPlaying != isNowPlaying) {
+        _isPlaying = isNowPlaying;
+        onPlaybackStateChanged?.call(_isPlaying);
+      }
+    });
+    player.onPlayerComplete.listen((_) {
+      _handleAyahCompleted();
+    });
+    return player;
+  }
 
   static const List<ReciterInfo> availableReciters = [
     ReciterInfo(
@@ -77,19 +97,7 @@ class QuranAudioService {
   void Function(bool isPlaying)? onPlaybackStateChanged;
   void Function(String error)? onError;
 
-  QuranAudioService._internal() {
-    _player.onPlayerStateChanged.listen((state) {
-      final isNowPlaying = state == PlayerState.playing;
-      if (_isPlaying != isNowPlaying) {
-        _isPlaying = isNowPlaying;
-        onPlaybackStateChanged?.call(_isPlaying);
-      }
-    });
-
-    _player.onPlayerComplete.listen((_) {
-      _handleAyahCompleted();
-    });
-  }
+  QuranAudioService._internal();
 
   bool get isPlaying => _isPlaying;
   bool get isLoading => _isLoading;
@@ -138,6 +146,7 @@ class QuranAudioService {
   }
 
   Future<void> pause() async {
+    if (_playerOrNull == null) return;
     await _player.pause();
     _isPlaying = false;
     onPlaybackStateChanged?.call(false);
@@ -152,13 +161,18 @@ class QuranAudioService {
   }
 
   Future<void> stop() async {
+    if (_playerOrNull == null) return;
     await _player.stop();
     _isPlaying = false;
     onPlaybackStateChanged?.call(false);
   }
 
   Future<void> nextAyah() async {
-    if (_currentSurah == null || _currentAyah == null || _totalAyahsInSurah == null) return;
+    if (_currentSurah == null ||
+        _currentAyah == null ||
+        _totalAyahsInSurah == null) {
+      return;
+    }
     if (_currentAyah! < _totalAyahsInSurah!) {
       await playAyah(
         surahNumber: _currentSurah!,
@@ -169,7 +183,11 @@ class QuranAudioService {
   }
 
   Future<void> previousAyah() async {
-    if (_currentSurah == null || _currentAyah == null || _totalAyahsInSurah == null) return;
+    if (_currentSurah == null ||
+        _currentAyah == null ||
+        _totalAyahsInSurah == null) {
+      return;
+    }
     if (_currentAyah! > 1) {
       await playAyah(
         surahNumber: _currentSurah!,
@@ -180,7 +198,11 @@ class QuranAudioService {
   }
 
   void _handleAyahCompleted() {
-    if (_currentSurah == null || _currentAyah == null || _totalAyahsInSurah == null) return;
+    if (_currentSurah == null ||
+        _currentAyah == null ||
+        _totalAyahsInSurah == null) {
+      return;
+    }
     if (_currentAyah! < _totalAyahsInSurah!) {
       // Auto-advance to the next ayah!
       playAyah(
@@ -195,6 +217,7 @@ class QuranAudioService {
   }
 
   Future<void> dispose() async {
-    await _player.dispose();
+    await _playerOrNull?.dispose();
+    _playerOrNull = null;
   }
 }

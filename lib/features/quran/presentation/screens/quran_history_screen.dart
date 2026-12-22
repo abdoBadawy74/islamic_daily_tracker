@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
@@ -20,8 +21,8 @@ class QuranHistoryScreen extends ConsumerWidget {
       body: historyAsync.when(
         data: (records) {
           if (records.isEmpty) {
-            return const EmptyStateWidget(
-              icon: Icons.history_rounded,
+            return EmptyStateWidget(
+              icon: FontAwesomeIcons.clockRotateLeft.data,
               title: 'لا يوجد سجل قراءة بعد',
               subtitle: 'سجّل وردك اليومي من صفحة القرآن لترى إنجازاتك هنا',
             );
@@ -38,12 +39,15 @@ class QuranHistoryScreen extends ConsumerWidget {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: AppColors.primary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.menu_book, color: AppColors.primary, size: 24),
+                      child: const FaIcon(FontAwesomeIcons.bookQuran,
+                          color: AppColors.primary, size: 20),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -53,7 +57,8 @@ class QuranHistoryScreen extends ConsumerWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
+                              Flexible(
+                                child: Text(
                                 AppDateUtils.formatGregorianDate(rec.date),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
@@ -61,6 +66,8 @@ class QuranHistoryScreen extends ConsumerWidget {
                                   color: AppColors.textPrimary,
                                 ),
                               ),
+                              ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(

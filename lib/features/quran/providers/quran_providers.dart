@@ -20,6 +20,18 @@ final allQuranPagesProvider = FutureProvider<Map<int, List<MushafAyahItem>>>((re
   return repo.getAllPages();
 });
 
+/// Every ayah of our bundled text keyed by its global number (1..6236), the
+/// same "unique" number quran_library uses. Lets the library-rendered Mushaf
+/// open our غريب/tafsir sheets for any ayah it reports.
+final quranAyahIndexProvider =
+    FutureProvider<Map<int, MushafAyahItem>>((ref) async {
+  final pages = await ref.watch(allQuranPagesProvider.future);
+  return {
+    for (final items in pages.values)
+      for (final item in items) item.ayah.number: item,
+  };
+});
+
 final surahDetailProvider =
     FutureProvider.family.autoDispose<SurahFullModel, int>((ref, surahNumber) async {
   final repo = ref.watch(quranTextRepositoryProvider);

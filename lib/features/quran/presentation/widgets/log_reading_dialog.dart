@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/utils/quran_number_input.dart';
@@ -44,11 +45,12 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: const Row(
         children: [
-          Icon(Icons.bookmark_add_outlined, color: AppColors.primary),
-          SizedBox(width: 8),
-          Text('تسجيل ورد القراءة'),
+          FaIcon(FontAwesomeIcons.bookQuran, color: AppColors.primary, size: 20),
+          SizedBox(width: 12),
+          Flexible(child: Text('تسجيل ورد القراءة')),
         ],
       ),
       content: SingleChildScrollView(
@@ -63,7 +65,7 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'عدد الأرباع المقروءة اليوم *',
-                  prefixIcon: Icon(Icons.file_copy_outlined),
+                  prefixIcon: _FieldIcon(FontAwesomeIcons.layerGroup),
                   suffixText: 'ربع',
                 ),
                 validator: (val) {
@@ -82,12 +84,16 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                 initialValue: _selectedSurahNumber,
                 decoration: const InputDecoration(
                   labelText: 'السورة',
-                  prefixIcon: Icon(Icons.menu_book_rounded),
+                  prefixIcon: _FieldIcon(FontAwesomeIcons.bookOpen),
                 ),
+                isExpanded: true,
                 items: QuranData.surahs.map((s) {
                   return DropdownMenuItem(
                     value: s.number,
-                    child: Text('${s.number}. سورة ${s.nameArabic}'),
+                    child: Text(
+                      '${s.number}. سورة ${s.nameArabic}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }).toList(),
                 onChanged: (val) {
@@ -110,7 +116,7 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                   labelText: 'رقم آخر آية وصلت إليها (اختياري)',
                   helperText:
                       'سورة ${_selectedSurah.nameArabic}: ١ - ${_selectedSurah.ayahCount}',
-                  prefixIcon: const Icon(Icons.tag),
+                  prefixIcon: const _FieldIcon(FontAwesomeIcons.hashtag),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return null;
@@ -130,7 +136,7 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
                 maxLines: 2,
                 decoration: const InputDecoration(
                   labelText: 'ملاحظات أو تدبرات (اختياري)',
-                  prefixIcon: Icon(Icons.note_alt_outlined),
+                  prefixIcon: _FieldIcon(FontAwesomeIcons.solidNoteSticky),
                 ),
               ),
             ],
@@ -191,6 +197,22 @@ class _LogReadingDialogState extends ConsumerState<LogReadingDialog> {
       SnackBar(
         content: Text('بارك الله فيك، تم تسجيل قراءة $pages ربع من سورة ${surah.nameArabic}'),
         backgroundColor: AppColors.primary,
+      ),
+    );
+  }
+}
+
+class _FieldIcon extends StatelessWidget {
+  final FaIconData icon;
+
+  const _FieldIcon(this.icon);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 44,
+      child: Center(
+        child: FaIcon(icon, size: 16, color: AppColors.primary),
       ),
     );
   }
