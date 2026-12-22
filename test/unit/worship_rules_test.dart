@@ -265,4 +265,122 @@ void main() {
       expect(pct, closeTo(5 / 6 * 100, 0.001));
     });
   });
+
+  group('Fasting rules (task 7)', () {
+    final monday = _w(
+      'mon',
+      name: 'صيام الاثنين',
+      category: 'fasting',
+      seedKey: 'fast_monday',
+    );
+    final whiteDays = _w(
+      'wd',
+      name: 'الأيام القمرية',
+      category: 'fasting',
+      seedKey: 'fast_white_days',
+    );
+    final special = _w(
+      'sp',
+      name: 'الأيام الخاصة (عاشوراء وغيرها)',
+      category: 'fasting',
+      seedKey: 'fast_special_days',
+    );
+    final qada = _w(
+      'qada',
+      name: 'قضاء رمضان',
+      category: 'fasting',
+      type: WorshipType.counter,
+      target: 6,
+    );
+
+    test('a fasting counter is a days goal: one fast per day', () {
+      expect(WorshipGoal.isFastingDaysGoal(qada), isTrue);
+      expect(WorshipGoal.targetFor(qada), 1);
+      expect(WorshipGoal.monthlyDaysGoal(qada), 6);
+      final day = DateTime(2026, 12, 22);
+      expect(WorshipGoal.isMet(qada, _r('qada', day, done: false)), isTrue);
+      expect(
+        WorshipGoal.isMet(qada, _r('qada', day, done: false, value: 0)),
+        isFalse,
+      );
+      // Non-fasting counters keep their daily repetition target.
+      final tasbih = _w('t', type: WorshipType.counter, target: 33);
+      expect(WorshipGoal.isFastingDaysGoal(tasbih), isFalse);
+      expect(WorshipGoal.targetFor(tasbih), 33);
+    });
+
+    test('a days goal only counts on days that were actually fasted', () {
+      final day = DateTime(2026, 12, 22);
+      expect(WorshipSchedule.appliesOn(qada, day), isFalse);
+      expect(WorshipSchedule.appliesOn(qada, day, hasMetRecord: true), isTrue);
+      expect(WorshipSchedule.visibleInFastingScreen(qada, day), isTrue);
+    });
+
+    test('fasting is never offered on Eid or the days of Tashreeq', () {
+      final eidFitr = _greg(1448, 10, 1);
+      final eidAdha = _greg(1448, 12, 10);
+      final tashreeq13 = _greg(1448, 12, 13);
+      for (final d in [eidFitr, eidAdha, tashreeq13]) {
+        expect(WorshipSchedule.isForbiddenFastingDay(d), isTrue);
+        for (final w in [monday, whiteDays, special, qada]) {
+          expect(
+            WorshipSchedule.visibleInFastingScreen(w, d, isSpecialFastingDay: (_) => true),
+            isFalse,
+            reason: '${w.name} on ${AppDateUtils.dateToKey(d)}',
+          );
+        }
+      }
+      // 13 Dhu al-Hijjah is a white day by number but forbidden.
+      expect(WorshipSchedule.ruleApplies(whiteDays, tashreeq13), isFalse);
+      expect(WorshipSchedule.isForbiddenFastingDay(_greg(1448, 12, 9)), isFalse);
+      // Arafah is still offered.
+      expect(
+        WorshipSchedule.visibleInFastingScreen(special, _greg(1448, 12, 9)),
+        isTrue,
+      );
+      // The six of Shawwal can be fasted after Eid.
+      expect(
+        WorshipSchedule.visibleInFastingScreen(special, _greg(1448, 10, 20)),
+        isTrue,
+      );
+    });
+
+    test('voluntary fasts are hidden during Ramadan, Ramadan fast is not', () {
+      // Find a Monday inside Ramadan 1448.
+      var d = _greg(1448, 9, 1);
+      while (d.weekday != DateTime.monday) {
+        d = AppDateUtils.addDays(d, 1);
+      }
+      expect(WorshipSchedule.ruleApplies(monday, d), isFalse);
+      expect(WorshipSchedule.visibleInFastingScreen(monday, d), isFalse);
+      final ramadan = _w(
+        'rf',
+        name: 'الصيام',
+        category: 'fasting',
+        seedKey: 'ramadan_fasting',
+      );
+      expect(WorshipSchedule.ruleApplies(ramadan, d), isTrue);
+      expect(WorshipSchedule.visibleInFastingScreen(ramadan, d), isTrue);
+    });
+
+    test('monthly commitment of a days goal counts fasted days', () {
+      const calc = CommitmentCalculator();
+      final days = AppDateUtils.daysInRange(
+        DateTime(2026, 12, 15),
+        DateTime(2026, 12, 21),
+      );
+      final c = calc.forWorship(
+        worship: qada,
+        days: days,
+        recordIndex: CommitmentCalculator.indexRecords([
+          _r('qada', DateTime(2026, 12, 16), done: false),
+          _r('qada', DateTime(2026, 12, 18), done: true),
+          // A legacy record that stored 3 "repetitions" is still one day.
+          _r('qada', DateTime(2026, 12, 19), done: false, value: 3, target: 6),
+        ]),
+      );
+      expect(c.completedDays, 3);
+      expect(c.applicableDays, 3);
+    });
+  });
 }

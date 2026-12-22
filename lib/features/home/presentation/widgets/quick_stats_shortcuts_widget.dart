@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/calendar_history_screen.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
@@ -15,36 +16,42 @@ class QuickStatsShortcutsWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: _ShortcutTile(
-              title: 'الإحصائيات',
-              icon: Icons.insights_rounded,
-              color: AppColors.primary,
-              onTap: () => _open(context, const StatisticsScreen()),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _ShortcutTile(
+                key: const ValueKey('home-shortcut-stats'),
+                title: 'الإحصائيات',
+                icon: FontAwesomeIcons.chartSimple,
+                color: AppColors.primary,
+                onTap: () => _open(context, const StatisticsScreen()),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ShortcutTile(
-              title: 'سجل الأيام',
-              icon: Icons.calendar_month_rounded,
-              color: AppColors.emerald,
-              onTap: () => _open(context, const CalendarHistoryScreen()),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _ShortcutTile(
+                key: const ValueKey('home-shortcut-history'),
+                title: 'سجل الأيام',
+                icon: FontAwesomeIcons.calendarDays,
+                color: AppColors.emerald,
+                onTap: () => _open(context, const CalendarHistoryScreen()),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ShortcutTile(
-              title: 'إدارة العبادات',
-              icon: Icons.checklist_rtl_rounded,
-              color: AppColors.goldDark,
-              onTap: () => _open(context, const WorshipScreen()),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _ShortcutTile(
+                key: const ValueKey('home-shortcut-worships'),
+                title: 'إدارة العبادات',
+                icon: FontAwesomeIcons.listCheck,
+                color: AppColors.goldDark,
+                onTap: () => _open(context, const WorshipScreen()),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -52,11 +59,12 @@ class QuickStatsShortcutsWidget extends StatelessWidget {
 
 class _ShortcutTile extends StatelessWidget {
   final String title;
-  final IconData icon;
+  final FaIconData icon;
   final Color color;
   final VoidCallback onTap;
 
   const _ShortcutTile({
+    super.key,
     required this.title,
     required this.icon,
     required this.color,
@@ -72,21 +80,21 @@ class _ShortcutTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
+            border: Border.all(color: AppColors.beigeDark),
           ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: color, size: 24),
-              const SizedBox(height: 6),
+              FaIcon(icon, color: color, size: 20),
+              const SizedBox(height: 8),
               Text(
                 title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
 import 'package:islamic_daily_tracker/features/statistics/providers/statistics_providers.dart';
+
+const Color _lateColor = Color(0xFFE08600);
 
 class PrayerHabitGrid extends ConsumerWidget {
   const PrayerHabitGrid({super.key});
@@ -13,10 +16,10 @@ class PrayerHabitGrid extends ConsumerWidget {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.beigeDark.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
@@ -33,14 +36,17 @@ class PrayerHabitGrid extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'سجل الصلوات لآخر 7 أيام',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              const Expanded(
+                child: Text(
+                  'سجل الصلوات لآخر 7 أيام',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -109,8 +115,12 @@ class PrayerHabitGrid extends ConsumerWidget {
                               day.dayNameAr,
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
-                                color: isToday ? AppColors.primary : AppColors.textPrimary,
+                                fontWeight: isToday
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: isToday
+                                    ? AppColors.primary
+                                    : AppColors.textPrimary,
                               ),
                             ),
                           ),
@@ -137,10 +147,26 @@ class PrayerHabitGrid extends ConsumerWidget {
                     runSpacing: 6,
                     alignment: WrapAlignment.center,
                     children: [
-                      _LegendItem(color: AppColors.emerald, icon: Icons.check, label: 'في وقتها'),
-                      _LegendItem(color: Colors.orange, icon: Icons.access_time_filled, label: 'قضاء/تأخير'),
-                      _LegendItem(color: Colors.redAccent, icon: Icons.close, label: 'فائتة'),
-                      _LegendItem(color: Colors.grey, icon: null, label: 'لم تحن'),
+                      _LegendItem(
+                        color: AppColors.primary,
+                        icon: FontAwesomeIcons.check,
+                        label: 'في وقتها',
+                      ),
+                      _LegendItem(
+                        color: _lateColor,
+                        icon: FontAwesomeIcons.clock,
+                        label: 'قضاء/تأخير',
+                      ),
+                      _LegendItem(
+                        color: AppColors.error,
+                        icon: FontAwesomeIcons.xmark,
+                        label: 'فائتة',
+                      ),
+                      _LegendItem(
+                        color: AppColors.beigeDark,
+                        icon: null,
+                        label: 'لم تُسجّل',
+                      ),
                     ],
                   ),
                 ],
@@ -152,8 +178,13 @@ class PrayerHabitGrid extends ConsumerWidget {
                 child: CircularProgressIndicator(),
               ),
             ),
-            error: (err, _) => Center(
-              child: Text('خطأ في تحميل السجل: $err'),
+            error: (_, _) => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'تعذر تحميل سجل الصلوات',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
             ),
           ),
         ],
@@ -168,32 +199,48 @@ class PrayerHabitGrid extends ConsumerWidget {
 
     switch (state) {
       case PrayerState.onTime:
-        bg = AppColors.emerald;
-        child = const Icon(Icons.check, color: Colors.white, size: 16);
+        bg = AppColors.primary;
+        child = const FaIcon(
+          FontAwesomeIcons.check,
+          color: Colors.white,
+          size: 13,
+        );
         break;
       case PrayerState.late_:
-        bg = Colors.orange;
-        child = const Icon(Icons.access_time_filled, color: Colors.white, size: 14);
+        bg = _lateColor;
+        child = const FaIcon(
+          FontAwesomeIcons.clock,
+          color: Colors.white,
+          size: 12,
+        );
         break;
       case PrayerState.missed:
-        bg = Colors.red.shade400;
-        child = const Icon(Icons.close, color: Colors.white, size: 16);
+        bg = AppColors.error;
+        child = const FaIcon(
+          FontAwesomeIcons.xmark,
+          color: Colors.white,
+          size: 13,
+        );
         break;
       case PrayerState.notRecorded:
       case null:
         if (isToday) {
-          bg = Colors.orange.withValues(alpha: 0.08);
-          border = Border.all(color: Colors.orange.withValues(alpha: 0.6), width: 1.5);
+          bg = AppColors.primary.withValues(alpha: 0.06);
+          border = Border.all(
+            color: AppColors.primary.withValues(alpha: 0.5),
+            width: 1.5,
+          );
           child = const SizedBox.shrink();
         } else {
-          bg = Colors.grey.shade100;
-          border = Border.all(color: Colors.grey.shade300, width: 1);
+          bg = AppColors.beigeLight;
+          border = Border.all(color: AppColors.beigeDark, width: 1);
           child = const SizedBox.shrink();
         }
         break;
     }
 
     return Container(
+      key: ValueKey('habit-${state?.name ?? 'none'}${isToday ? '-today' : ''}'),
       height: 34,
       margin: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
@@ -208,10 +255,14 @@ class PrayerHabitGrid extends ConsumerWidget {
 
 class _LegendItem extends StatelessWidget {
   final Color color;
-  final IconData? icon;
+  final FaIconData? icon;
   final String label;
 
-  const _LegendItem({required this.color, required this.icon, required this.label});
+  const _LegendItem({
+    required this.color,
+    required this.icon,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +277,14 @@ class _LegendItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
           child: icon != null
-              ? Icon(icon, size: 10, color: Colors.white)
+              ? Center(child: FaIcon(icon, size: 8, color: Colors.white))
               : null,
         ),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
       ],
     );
   }

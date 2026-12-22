@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
-import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class PrayerCategoryScreen extends StatelessWidget {
   const PrayerCategoryScreen({super.key});
@@ -10,26 +9,15 @@ class PrayerCategoryScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('الصلاة'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            tooltip: 'إضافة عبادة',
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (_) =>
-                    const AddEditWorshipDialog(initialCategory: 'prayer'),
-              );
-            },
-          ),
-        ],
+        actions: [const AddWorshipAction(category: 'prayer')],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CategoryWorshipList(
+              addCategory: 'prayer',
               filter: (w) => w.category == 'prayer',
             ),
             const SizedBox(height: 24),

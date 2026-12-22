@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 
@@ -98,11 +99,15 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                // RTL: previous month on the right, pointing outward (→).
                 IconButton(
-                  icon: const Icon(
-                    Icons.chevron_right,
+                  key: const ValueKey('calendar-prev-month'),
+                  icon: const FaIcon(
+                    FontAwesomeIcons.chevronRight,
                     color: AppColors.primary,
+                    size: 16,
                   ),
+                  tooltip: 'الشهر السابق',
                   onPressed: () {
                     setState(() {
                       _displayedMonth = DateTime(
@@ -113,29 +118,35 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
                     });
                   },
                 ),
-                Column(
-                  children: [
-                    Text(
-                      '${_gregorianMonths[_displayedMonth.month - 1]} ${_displayedMonth.year}',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        '${_gregorianMonths[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      hijriHeader,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.emerald,
+                      const SizedBox(height: 2),
+                      Text(
+                        hijriHeader,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.emerald,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                // Next month on the left, pointing left (←).
                 IconButton(
-                  icon: const Icon(Icons.chevron_left),
+                  key: const ValueKey('calendar-next-month'),
+                  icon: const FaIcon(FontAwesomeIcons.chevronLeft, size: 16),
                   color: AppColors.primary,
                   tooltip: 'الشهر التالي',
                   onPressed: canGoNextMonth
@@ -284,28 +295,34 @@ class _DualCalendarDialogState extends State<DualCalendarDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Text(
-                      'أعلى: ميلادي',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: AppColors.textLight,
+                const Flexible(
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(
+                        'أعلى: ميلادي',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.textLight,
+                        ),
                       ),
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'أسفل: هجري',
-                      style: TextStyle(fontSize: 10, color: AppColors.emerald),
-                    ),
-                  ],
+                      Text(
+                        'أسفل: هجري',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 TextButton.icon(
+                  key: const ValueKey('calendar-today'),
                   onPressed: () {
                     Navigator.of(context)
                         .pop(AppDateUtils.getDateOnly(DateTime.now()));
                   },
-                  icon: const Icon(Icons.today, size: 16),
+                  icon: const FaIcon(FontAwesomeIcons.calendarDay, size: 14),
                   label: const Text('اليوم'),
                 ),
               ],

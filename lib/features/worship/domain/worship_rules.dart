@@ -12,7 +12,19 @@ import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 class WorshipGoal {
   WorshipGoal._();
 
+  /// A non-boolean worship in the fasting category is a *days goal*: one
+  /// can fast at most once per day, so each day is fasted (1) or not (0) and
+  /// [WorshipModel.target] is the number of days aimed for in the Hijri
+  /// month (e.g. qada days, the six of Shawwal). Treating it as a daily
+  /// repetition counter produced "0 / 100" per day and "x / 3000" per month.
+  static bool isFastingDaysGoal(WorshipModel w) =>
+      w.category == 'fasting' && w.type != WorshipType.boolean_;
+
+  /// Days aimed for in the Hijri month for a fasting days goal.
+  static int monthlyDaysGoal(WorshipModel w) => _positive(w.target) ?? 1;
+
   static int targetFor(WorshipModel w) {
+    if (isFastingDaysGoal(w)) return 1;
     switch (w.type) {
       case WorshipType.boolean_:
         return 1;
@@ -30,6 +42,9 @@ class WorshipGoal {
   static bool isMet(WorshipModel w, DailyRecord? record) {
     if (record == null) return false;
     if (w.type == WorshipType.boolean_) return record.isCompleted;
+    if (isFastingDaysGoal(w)) {
+      return record.isCompleted || record.currentValue >= 1;
+    }
     return record.currentValue >= targetFor(w);
   }
 
@@ -129,6 +144,25 @@ class WorshipSchedule {
       w.seedKey == 'fast_special_days' ||
       (_isFasting(w) && w.name.contains('الخاصة'));
 
+  /// Voluntary fasts that are superseded by the obligatory fast in Ramadan.
+  static bool _isSunnahFast(WorshipModel w) =>
+      _isMonday(w) || _isThursday(w) || _isWhiteDays(w) || _isSpecialDays(w);
+
+  /// Days on which fasting is forbidden: Eid al-Fitr (1 Shawwal), Eid
+  /// al-Adha (10 Dhu al-Hijjah) and the days of Tashreeq (11-13).
+  static bool isForbiddenFastingDay(DateTime date, {int hijriOffset = 0}) {
+    final h = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
+    return forbiddenReason(h.hMonth, h.hDay) != null;
+  }
+
+  /// Arabic reason when ([hMonth], [hDay]) is a forbidden fasting day.
+  static String? forbiddenReason(int hMonth, int hDay) {
+    if (hMonth == 10 && hDay == 1) return 'يوم عيد الفطر';
+    if (hMonth == 12 && hDay == 10) return 'يوم عيد الأضحى';
+    if (hMonth == 12 && hDay >= 11 && hDay <= 13) return 'أيام التشريق';
+    return null;
+  }
+
   /// Strict applicability by rule only (ignores created_at).
   ///
   /// [isSpecialFastingDay] decides special occasions (Ashura, Arafah, ...);
@@ -139,11 +173,20 @@ class WorshipSchedule {
     int hijriOffset = 0,
     bool Function(DateTime date)? isSpecialFastingDay,
   }) {
+    if (_isFasting(w)) {
+      final h = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
+      if (forbiddenReason(h.hMonth, h.hDay) != null) return false;
+      // In Ramadan the obligatory fast replaces the voluntary ones.
+      if (h.hMonth == 9 && _isSunnahFast(w)) return false;
+      // A days goal is optional on any single day: it only counts when the
+      // day was actually fasted (see appliesOn).
+      if (WorshipGoal.isFastingDaysGoal(w)) return false;
+    }
     if (_isMonday(w)) return date.weekday == DateTime.monday;
     if (_isThursday(w)) return date.weekday == DateTime.thursday;
     if (_isWhiteDays(w)) {
       final h = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
-      return h.hMonth != 9 && h.hDay >= 13 && h.hDay <= 15;
+      return h.hDay >= 13 && h.hDay <= 15;
     }
     if (_isSpecialDays(w)) {
       return isSpecialFastingDay?.call(date) ?? false;
@@ -160,6 +203,7 @@ class WorshipSchedule {
     bool Function(DateTime date)? isSpecialFastingDay,
     bool hasMetRecord = false,
   }) {
+    if (WorshipGoal.isFastingDaysGoal(w)) return hasMetRecord;
     if (!ruleApplies(
       w,
       date,
@@ -180,15 +224,22 @@ class WorshipSchedule {
     int hijriOffset = 0,
     bool Function(DateTime date)? isSpecialFastingDay,
   }) {
+    final h = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
+    if (_isFasting(w)) {
+      if (forbiddenReason(h.hMonth, h.hDay) != null) return false;
+      if (h.hMonth == 9 && _isSunnahFast(w)) return false;
+    }
     if (_isMonday(w)) return date.weekday == DateTime.monday;
     if (_isThursday(w)) return date.weekday == DateTime.thursday;
-    final h = AppDateUtils.hijriOf(date, offsetDays: hijriOffset);
-    if (_isWhiteDays(w)) return h.hMonth != 9 && h.hDay >= 11 && h.hDay <= 16;
+    if (_isWhiteDays(w)) return h.hDay >= 11 && h.hDay <= 16;
     if (_isSpecialDays(w)) {
       if (isSpecialFastingDay?.call(date) ?? false) return true;
+      // Tasu'a/Ashura and the day around them.
       if (h.hMonth == 1 && h.hDay >= 7 && h.hDay <= 12) return true;
-      if (h.hMonth == 12 && h.hDay >= 1 && h.hDay <= 10) return true;
-      if (h.hMonth == 10 && h.hDay >= 1 && h.hDay <= 10) return true;
+      // The first nine days of Dhu al-Hijjah (incl. Arafah).
+      if (h.hMonth == 12 && h.hDay <= 9) return true;
+      // The six days of Shawwal can be fasted on any day after Eid.
+      if (h.hMonth == 10) return true;
       return false;
     }
     return true;

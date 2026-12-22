@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/category_worship_list.dart';
-import 'package:islamic_daily_tracker/features/worship/presentation/widgets/add_edit_worship_dialog.dart';
 
 class OtherWorshipsCategoryScreen extends StatelessWidget {
   const OtherWorshipsCategoryScreen({super.key});
@@ -10,27 +9,16 @@ class OtherWorshipsCategoryScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('عبادات أخرى'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            tooltip: 'إضافة عبادة',
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (_) =>
-                    const AddEditWorshipDialog(initialCategory: 'general'),
-              );
-            },
-          ),
-        ],
+        actions: [const AddWorshipAction(category: 'general')],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // الصدقة - عمل خفي - جلسة الشروق - تنظيم الوقت - التوبة - المحاسبة اليومية - الشكر
             CategoryWorshipList(
+              addCategory: 'general',
               filter: (w) => !const [
                 'prayer',
                 'fasting',

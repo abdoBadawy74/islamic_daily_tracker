@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class WorshipIcons {
   WorshipIcons._();
@@ -15,45 +16,105 @@ class WorshipIcons {
     'general',
   ];
 
-  static IconData getIcon(String iconName) {
+  /// Font Awesome (solid, free set) icon for a worship / azkar icon name
+  /// stored in the DB. Unknown names fall back to a star.
+  static FaIconData getFaIcon(String iconName) {
     switch (iconName.toLowerCase()) {
-      case 'mosque':
       case 'prayer':
-        return Icons.mosque_outlined;
+        return FontAwesomeIcons.personPraying;
+      case 'mosque':
+        return FontAwesomeIcons.mosque;
       case 'sun':
+        return FontAwesomeIcons.sun;
       case 'sunrise':
-        return Icons.wb_sunny_outlined;
-      case 'moon':
-      case 'taraweeh':
-        return Icons.nightlight_round_outlined;
-      case 'fasting':
-        return Icons.restaurant_menu_outlined;
-      case 'quran':
-      case 'book':
-      case 'tafsir':
-        return Icons.menu_book_rounded;
+      case 'morning':
+        return FontAwesomeIcons.cloudSun;
       case 'sunset':
-        return Icons.wb_twilight_rounded;
+        return FontAwesomeIcons.cloudMoon;
+      case 'moon':
+      case 'fasting':
+        return FontAwesomeIcons.moon;
+      case 'taraweeh':
+        return FontAwesomeIcons.starAndCrescent;
+      case 'quran':
+      case 'tafsir':
+        return FontAwesomeIcons.bookQuran;
+      case 'book':
+        return FontAwesomeIcons.bookOpen;
       case 'sleep':
-        return Icons.bedtime_outlined;
+        return FontAwesomeIcons.bed;
+      case 'wakeup':
+        return FontAwesomeIcons.bell;
       case 'hands':
       case 'dua':
-        return Icons.volunteer_activism_outlined;
-      case 'heart':
       case 'dhikr':
-        return Icons.favorite_border_rounded;
+        return FontAwesomeIcons.handsPraying;
+      case 'heart':
+        return FontAwesomeIcons.heart;
       case 'charity':
-        return Icons.handshake_outlined;
+        return FontAwesomeIcons.handHoldingHeart;
       case 'secret':
-        return Icons.visibility_off_outlined;
+        return FontAwesomeIcons.userSecret;
       case 'clock':
-        return Icons.access_time_rounded;
+        return FontAwesomeIcons.hourglassHalf;
       case 'review':
-        return Icons.fact_check_outlined;
-      case 'wakeup':
-        return Icons.alarm_rounded;
+        return FontAwesomeIcons.clipboardCheck;
+      case 'knowledge':
+        return FontAwesomeIcons.graduationCap;
+      case 'misc':
+        return FontAwesomeIcons.layerGroup;
       default:
-        return Icons.star_border_rounded;
+        return FontAwesomeIcons.star;
+    }
+  }
+
+  /// Raw [IconData] of [getFaIcon], kept for callers that still use the
+  /// Material [Icon] widget. Prefer `FaIcon(WorshipIcons.getFaIcon(name))`.
+  static IconData getIcon(String iconName) => getFaIcon(iconName).data;
+
+  /// Icon representing a whole category.
+  static FaIconData getCategoryIcon(String category) {
+    switch (category.toLowerCase()) {
+      case 'prayer':
+        return FontAwesomeIcons.personPraying;
+      case 'fasting':
+        return FontAwesomeIcons.moon;
+      case 'quran':
+        return FontAwesomeIcons.bookQuran;
+      case 'azkar':
+      case 'dhikr':
+        return FontAwesomeIcons.handsPraying;
+      case 'dua':
+        return FontAwesomeIcons.handsHolding;
+      case 'charity':
+        return FontAwesomeIcons.handHoldingHeart;
+      case 'knowledge':
+        return FontAwesomeIcons.graduationCap;
+      default:
+        return FontAwesomeIcons.seedling;
+    }
+  }
+
+  /// Default icon name stored for a new worship of [category].
+  static String defaultIconNameFor(String category) {
+    switch (category.toLowerCase()) {
+      case 'prayer':
+        return 'prayer';
+      case 'fasting':
+        return 'fasting';
+      case 'quran':
+        return 'quran';
+      case 'azkar':
+      case 'dhikr':
+        return 'dhikr';
+      case 'dua':
+        return 'dua';
+      case 'charity':
+        return 'charity';
+      case 'knowledge':
+        return 'knowledge';
+      default:
+        return 'default';
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/dual_calendar_dialog.dart';
@@ -75,9 +76,10 @@ class DateHeaderWidget extends ConsumerWidget {
                     MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
                 },
-                icon: const Icon(
-                  Icons.settings_outlined,
+                icon: const FaIcon(
+                  FontAwesomeIcons.gear,
                   color: AppColors.textOnPrimary,
+                  size: 20,
                 ),
                 tooltip: 'الإعدادات',
               ),
@@ -87,7 +89,7 @@ class DateHeaderWidget extends ConsumerWidget {
 
           // Date Navigator Row
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
@@ -95,16 +97,19 @@ class DateHeaderWidget extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Previous Day
+                // Previous day. In RTL earlier dates lie to the right, so
+                // the right-hand button points outward (→). FA icons are
+                // not mirrored, so the arrow always matches its position.
                 IconButton(
+                  key: const ValueKey('date-prev'),
                   onPressed: () {
                     ref.read(selectedDateProvider.notifier).state =
                         AppDateUtils.addDays(selectedDate, -1);
                   },
-                  icon: const Icon(
-                    Icons.chevron_right,
+                  icon: const FaIcon(
+                    FontAwesomeIcons.chevronRight,
                     color: AppColors.textOnPrimary,
-                    size: 28,
+                    size: 18,
                   ),
                   tooltip: 'اليوم السابق',
                 ),
@@ -130,8 +135,11 @@ class DateHeaderWidget extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Column(
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               Text(
                                 AppDateUtils.getDayName(selectedDate),
@@ -141,8 +149,7 @@ class DateHeaderWidget extends ConsumerWidget {
                                   fontSize: 16,
                                 ),
                               ),
-                              if (isToday) ...[
-                                const SizedBox(width: 6),
+                              if (isToday)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6,
@@ -161,11 +168,9 @@ class DateHeaderWidget extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                              ],
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.calendar_month_rounded,
-                                size: 14,
+                              FaIcon(
+                                FontAwesomeIcons.calendarDays,
+                                size: 13,
                                 color: AppColors.goldLight.withValues(
                                   alpha: 0.9,
                                 ),
@@ -178,6 +183,7 @@ class DateHeaderWidget extends ConsumerWidget {
                               selectedDate,
                               offsetDays: hijriOffset,
                             ),
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               color: AppColors.textOnPrimary,
                               fontSize: 13,
@@ -186,6 +192,7 @@ class DateHeaderWidget extends ConsumerWidget {
                           ),
                           Text(
                             AppDateUtils.formatGregorianDate(selectedDate),
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: AppColors.textOnPrimary.withValues(
                                 alpha: 0.75,
@@ -199,20 +206,22 @@ class DateHeaderWidget extends ConsumerWidget {
                   ),
                 ),
 
-                // Next Day
+                // Next day: left-hand button pointing left (←); disabled
+                // when it would be a future day.
                 IconButton(
+                  key: const ValueKey('date-next'),
                   onPressed: canGoNext
                       ? () {
                           ref.read(selectedDateProvider.notifier).state =
                               AppDateUtils.addDays(selectedDate, 1);
                         }
                       : null,
-                  icon: Icon(
-                    Icons.chevron_left,
+                  icon: FaIcon(
+                    FontAwesomeIcons.chevronLeft,
                     color: canGoNext
                         ? AppColors.textOnPrimary
                         : AppColors.textOnPrimary.withValues(alpha: 0.3),
-                    size: 28,
+                    size: 18,
                   ),
                   tooltip: 'اليوم التالي',
                 ),
@@ -225,13 +234,14 @@ class DateHeaderWidget extends ConsumerWidget {
             const SizedBox(height: 8),
             Center(
               child: TextButton.icon(
+                key: const ValueKey('date-today'),
                 onPressed: () {
                   ref.read(selectedDateProvider.notifier).state =
                       AppDateUtils.getDateOnly(DateTime.now());
                 },
-                icon: const Icon(
-                  Icons.today,
-                  size: 16,
+                icon: const FaIcon(
+                  FontAwesomeIcons.calendarDay,
+                  size: 14,
                   color: AppColors.goldLight,
                 ),
                 label: const Text(
@@ -293,7 +303,7 @@ class _RotatingInspirationTextState extends State<_RotatingInspirationText> {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 250),
       child: Text(
         _quotes[_index],
         key: ValueKey<int>(_index),

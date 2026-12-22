@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
@@ -22,7 +23,11 @@ class HomeScreen extends ConsumerWidget {
     final worships = ref.watch(activeWorshipsProvider).value ?? [];
     final records = ref.watch(dailyRecordsProvider).value ?? [];
 
-    final prayerExtra = _countDone(worships, records, (w) => w.category == 'prayer');
+    final prayerExtra = _countDone(
+      worships,
+      records,
+      (w) => w.category == 'prayer',
+    );
     final quranDhikrCount = _countDone(
       worships,
       records,
@@ -46,8 +51,14 @@ class HomeScreen extends ConsumerWidget {
     final otherCount = _countDone(
       worships,
       records,
-      (w) => !const ['prayer', 'fasting', 'quran', 'azkar', 'dua', 'dhikr']
-          .contains(w.category),
+      (w) => !const [
+        'prayer',
+        'fasting',
+        'quran',
+        'azkar',
+        'dua',
+        'dhikr',
+      ].contains(w.category),
     );
 
     return Scaffold(
@@ -71,14 +82,14 @@ class HomeScreen extends ConsumerWidget {
               // Prayers & Shuruq times banner
               const PrayerTimesBannerWidget(),
 
-              // The five fard prayers (#3): tap to cycle the status.
+              // The five fard prayers (#3): tap a prayer to pick its status.
               const PrayerTrackerWidget(),
 
               // Statistics / history / worship management entry points (#3).
               const QuickStatsShortcutsWidget(),
 
               const Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, 10),
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text(
                   'أقسام العبادات',
                   style: TextStyle(
@@ -91,69 +102,58 @@ class HomeScreen extends ConsumerWidget {
 
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GridView.count(
-                  // Without an explicit padding the grid inherits the
-                  // MediaQuery top inset, which caused a large empty gap.
-                  padding: EdgeInsets.zero,
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.98,
+                child: Column(
                   children: [
-                    _MainCategoryCard(
-                      title: 'الصلاة',
-                      subtitle: 'الجماعة والصف الأول والسنن',
-                      icon: Icons.mosque_rounded,
-                      color: AppColors.primary,
-                      progressLabel: '${prayerExtra.$1} / ${prayerExtra.$2}',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PrayerCategoryScreen(),
+                    _CategoryRow(
+                      children: [
+                        _MainCategoryCard(
+                          key: const ValueKey('home-category-prayer'),
+                          title: 'الصلاة',
+                          subtitle: 'الجماعة والصف الأول والسنن',
+                          icon: FontAwesomeIcons.personPraying,
+                          color: AppColors.primary,
+                          progress: prayerExtra,
+                          onTap: () =>
+                              _open(context, const PrayerCategoryScreen()),
                         ),
-                      ),
+                        _MainCategoryCard(
+                          key: const ValueKey('home-category-quran'),
+                          title: 'القرآن والذكر والدعاء',
+                          subtitle: 'الورد والأذكار والمسبحة',
+                          icon: FontAwesomeIcons.bookQuran,
+                          color: AppColors.emerald,
+                          progress: quranDhikrCount,
+                          onTap: () =>
+                              _open(context, const QuranDhikrCategoryScreen()),
+                        ),
+                      ],
                     ),
-                    _MainCategoryCard(
-                      title: 'القرآن والذكر والدعاء',
-                      subtitle: 'الورد والأذكار والمسبحة',
-                      icon: Icons.menu_book_rounded,
-                      color: AppColors.emerald,
-                      progressLabel:
-                          '${quranDhikrCount.$1} / ${quranDhikrCount.$2}',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const QuranDhikrCategoryScreen(),
+                    const SizedBox(height: 12),
+                    _CategoryRow(
+                      children: [
+                        _MainCategoryCard(
+                          key: const ValueKey('home-category-fasting'),
+                          title: 'الصيام',
+                          subtitle: 'الاثنين والخميس والقمرية',
+                          icon: FontAwesomeIcons.moon,
+                          color: _fastingColor,
+                          progress: fastingCount,
+                          onTap: () =>
+                              _open(context, const FastingCategoryScreen()),
                         ),
-                      ),
-                    ),
-                    _MainCategoryCard(
-                      title: 'الصيام',
-                      subtitle: 'الاثنين والخميس والقمرية',
-                      icon: Icons.nightlight_round,
-                      color: const Color(0xFFE65100),
-                      progressLabel: '${fastingCount.$1} / ${fastingCount.$2}',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const FastingCategoryScreen(),
+                        _MainCategoryCard(
+                          key: const ValueKey('home-category-other'),
+                          title: 'عبادات أخرى',
+                          subtitle: 'الصدقة والتوبة والمحاسبة',
+                          icon: FontAwesomeIcons.handHoldingHeart,
+                          color: AppColors.goldDark,
+                          progress: otherCount,
+                          onTap: () => _open(
+                            context,
+                            const OtherWorshipsCategoryScreen(),
+                          ),
                         ),
-                      ),
-                    ),
-                    _MainCategoryCard(
-                      title: 'عبادات أخرى',
-                      subtitle: 'الصدقة والتوبة والمحاسبة',
-                      icon: Icons.volunteer_activism_rounded,
-                      color: AppColors.goldDark,
-                      progressLabel: '${otherCount.$1} / ${otherCount.$2}',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const OtherWorshipsCategoryScreen(),
-                        ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -167,6 +167,12 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
+  static const Color _fastingColor = Color(0xFFE65100);
+
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   (int, int) _countDone(
     List<WorshipModel> worships,
     List<DailyRecord> records,
@@ -176,106 +182,136 @@ class HomeScreen extends ConsumerWidget {
     int done = 0;
     for (final w in items) {
       final rec = records.cast<DailyRecord?>().firstWhere(
-            (r) => r?.worshipId == w.id,
-            orElse: () => null,
-          );
+        (r) => r?.worshipId == w.id,
+        orElse: () => null,
+      );
       if (WorshipGoal.isMet(w, rec)) done++;
     }
     return (done, items.length);
   }
 }
 
+/// Two equal-height cards side by side (heights follow the content, so
+/// nothing overflows at large text sizes).
+class _CategoryRow extends StatelessWidget {
+  final List<Widget> children;
+  const _CategoryRow({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: children[0]),
+          const SizedBox(width: 12),
+          Expanded(child: children[1]),
+        ],
+      ),
+    );
+  }
+}
+
 class _MainCategoryCard extends StatelessWidget {
   final String title;
   final String subtitle;
-  final IconData icon;
+  final FaIconData icon;
   final Color color;
-  final String progressLabel;
+  final (int, int) progress;
   final VoidCallback onTap;
 
   const _MainCategoryCard({
+    super.key,
     required this.title,
     required this.subtitle,
     required this.icon,
     required this.color,
-    required this.progressLabel,
+    required this.progress,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final (done, total) = progress;
+    final ratio = total == 0 ? 0.0 : done / total;
     return Material(
       color: AppColors.cardBg,
-      borderRadius: BorderRadius.circular(20),
-      elevation: 2,
-      shadowColor: color.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: color.withValues(alpha: 0.18), width: 1.2),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: color.withValues(alpha: 0.2)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(icon, color: color, size: 28),
+                    child: FaIcon(icon, color: color, size: 20),
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      progressLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: color,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$done / $total',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: color,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              Text(
+                title,
+                maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 4,
+                  backgroundColor: color.withValues(alpha: 0.12),
+                  color: color,
+                ),
               ),
             ],
           ),

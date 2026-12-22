@@ -14,11 +14,17 @@ class DateRange {
   final DateTime end;
   final StatsPeriod period;
 
-  const DateRange({required this.start, required this.end, required this.period});
+  const DateRange({
+    required this.start,
+    required this.end,
+    required this.period,
+  });
 }
 
 // Current Selected Stats Period
-final statsPeriodProvider = StateProvider<StatsPeriod>((ref) => StatsPeriod.week);
+final statsPeriodProvider = StateProvider<StatsPeriod>(
+  (ref) => StatsPeriod.week,
+);
 
 // Custom date range state if custom period selected
 final customDateRangeProvider = StateProvider<DateTimeRange?>((ref) => null);
@@ -79,7 +85,9 @@ class PrayerStatsResult {
   });
 }
 
-final prayerStatsProvider = FutureProvider.autoDispose<PrayerStatsResult>((ref) async {
+final prayerStatsProvider = FutureProvider.autoDispose<PrayerStatsResult>((
+  ref,
+) async {
   final repo = ref.watch(prayerRepositoryProvider);
   final range = ref.watch(effectiveDateRangeProvider);
   final stats = await repo.getPrayerStatistics(range.start, range.end);
@@ -110,36 +118,47 @@ class DayPrayerGridItem {
   });
 }
 
-final last7DaysPrayerGridProvider = FutureProvider.autoDispose<List<DayPrayerGridItem>>((ref) async {
-  final prayerRepo = ref.watch(prayerRepositoryProvider);
-  final today = ref.watch(todayProvider);
+final last7DaysPrayerGridProvider =
+    FutureProvider.autoDispose<List<DayPrayerGridItem>>((ref) async {
+      final prayerRepo = ref.watch(prayerRepositoryProvider);
+      final today = ref.watch(todayProvider);
 
-  final List<DayPrayerGridItem> result = [];
-  final shortDays = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+      final List<DayPrayerGridItem> result = [];
+      final shortDays = [
+        'الإثنين',
+        'الثلاثاء',
+        'الأربعاء',
+        'الخميس',
+        'الجمعة',
+        'السبت',
+        'الأحد',
+      ];
 
-  for (int i = 6; i >= 0; i--) {
-    final d = AppDateUtils.addDays(today, -i);
-    final prayers = await prayerRepo.getPrayersByDate(d);
-    final isToday = i == 0;
+      for (int i = 6; i >= 0; i--) {
+        final d = AppDateUtils.addDays(today, -i);
+        final prayers = await prayerRepo.getPrayersByDate(d);
+        final isToday = i == 0;
 
-    final map = <String, PrayerState>{};
-    for (final p in prayers) {
-      map[p.prayerName] = p.state;
-    }
+        final map = <String, PrayerState>{};
+        for (final p in prayers) {
+          map[p.prayerName] = p.state;
+        }
 
-    final weekdayName = shortDays[d.weekday - 1];
+        final weekdayName = shortDays[d.weekday - 1];
 
-    result.add(DayPrayerGridItem(
-      date: d,
-      dayNameAr: isToday ? 'اليوم' : weekdayName,
-      dayNameShort: isToday ? 'Today' : weekdayName.substring(0, 3),
-      isToday: isToday,
-      prayers: map,
-    ));
-  }
+        result.add(
+          DayPrayerGridItem(
+            date: d,
+            dayNameAr: isToday ? 'اليوم' : weekdayName,
+            dayNameShort: isToday ? 'Today' : weekdayName.substring(0, 3),
+            isToday: isToday,
+            prayers: map,
+          ),
+        );
+      }
 
-  return result;
-});
+      return result;
+    });
 
 // Spiritual Journey Overview (matching screenshot 2 & 3)
 class SpiritualJourneyOverview {
@@ -170,68 +189,77 @@ final commitmentCalculatorProvider = Provider<CommitmentCalculator>((ref) {
   );
 });
 
-final spiritualJourneyOverviewProvider = FutureProvider.autoDispose<SpiritualJourneyOverview>((ref) async {
-  final worshipRepo = ref.watch(worshipRepositoryProvider);
-  final prayerRepo = ref.watch(prayerRepositoryProvider);
-  final quranRepo = ref.watch(quranRepositoryProvider);
-  final calc = ref.watch(commitmentCalculatorProvider);
-  final today = ref.watch(todayProvider);
-  final settings = await ref.watch(appSettingsProvider.future);
+final spiritualJourneyOverviewProvider =
+    FutureProvider.autoDispose<SpiritualJourneyOverview>((ref) async {
+      final worshipRepo = ref.watch(worshipRepositoryProvider);
+      final prayerRepo = ref.watch(prayerRepositoryProvider);
+      final quranRepo = ref.watch(quranRepositoryProvider);
+      final calc = ref.watch(commitmentCalculatorProvider);
+      final today = ref.watch(todayProvider);
+      final settings = await ref.watch(appSettingsProvider.future);
 
-  final worships = await worshipRepo.getAllWorships(
-    includeInactive: false,
-    includeRamadan: settings.isRamadanMode,
-  );
+      final worships = await worshipRepo.getAllWorships(
+        includeInactive: false,
+        includeRamadan: settings.isRamadanMode,
+      );
 
-  // One query per source for the longest window (90 days).
-  final start90 = AppDateUtils.addDays(today, -89);
-  final records = await worshipRepo.getRecordsByDateRange(start90, today);
-  final prayers = await prayerRepo.getPrayerStatsByDateRange(start90, today);
-  final recordIndex = CommitmentCalculator.indexRecords(records);
+      // One query per source for the longest window (90 days).
+      final start90 = AppDateUtils.addDays(today, -89);
+      final records = await worshipRepo.getRecordsByDateRange(start90, today);
+      final prayers = await prayerRepo.getPrayerStatsByDateRange(
+        start90,
+        today,
+      );
+      final recordIndex = CommitmentCalculator.indexRecords(records);
 
-  final prayersDoneByDay = <String, int>{};
-  for (final p in prayers) {
-    if (p.state == PrayerState.onTime || p.state == PrayerState.late_) {
-      final k = AppDateUtils.dateToKey(p.date);
-      prayersDoneByDay[k] = (prayersDoneByDay[k] ?? 0) + 1;
-    }
-  }
-  final todayPrayersDone = prayersDoneByDay[AppDateUtils.dateToKey(today)] ?? 0;
+      final prayersDoneByDay = <String, int>{};
+      for (final p in prayers) {
+        if (p.state == PrayerState.onTime || p.state == PrayerState.late_) {
+          final k = AppDateUtils.dateToKey(p.date);
+          prayersDoneByDay[k] = (prayersDoneByDay[k] ?? 0) + 1;
+        }
+      }
+      final todayPrayersDone =
+          prayersDoneByDay[AppDateUtils.dateToKey(today)] ?? 0;
 
-  // Today Quran
-  final todayQuran = await quranRepo.getProgressByDate(today);
-  final todayQuranPages = todayQuran?.pagesRead ?? 0;
+      // Today Quran
+      final todayQuran = await quranRepo.getProgressByDate(today);
+      final todayQuranPages = todayQuran?.pagesRead ?? 0;
 
-  // Today dhikr: sum of counter worships logged today
-  final counterIds = {
-    for (final w in worships)
-      if (w.type == WorshipType.counter) w.id,
-  };
-  int todayTasbih = 0;
-  for (final r in records) {
-    if (AppDateUtils.isSameDay(r.date, today) && counterIds.contains(r.worshipId)) {
-      todayTasbih += r.currentValue;
-    }
-  }
+      // Today dhikr: sum of counter worships logged today
+      final counterIds = {
+        for (final w in worships)
+          if (w.type == WorshipType.counter) w.id,
+      };
+      int todayTasbih = 0;
+      for (final r in records) {
+        if (AppDateUtils.isSameDay(r.date, today) &&
+            counterIds.contains(r.worshipId)) {
+          todayTasbih += r.currentValue;
+        }
+      }
 
-  // Real percentages only: no data => 0 (#4).
-  double pctForDays(int days) => calc.periodPercentage(
+      // Real percentages only: no data => 0 (#4).
+      double pctForDays(int days) => calc.periodPercentage(
         worships: worships,
-        days: AppDateUtils.daysInRange(AppDateUtils.addDays(today, -(days - 1)), today),
+        days: AppDateUtils.daysInRange(
+          AppDateUtils.addDays(today, -(days - 1)),
+          today,
+        ),
         recordIndex: recordIndex,
         prayersDoneByDay: prayersDoneByDay,
       );
 
-  return SpiritualJourneyOverview(
-    todayPct: pctForDays(1),
-    weekPct: pctForDays(7),
-    monthPct: pctForDays(30),
-    ninetyDaysPct: pctForDays(90),
-    todayPrayersDone: todayPrayersDone,
-    todayQuranPages: todayQuranPages,
-    todayTasbihCount: todayTasbih,
-  );
-});
+      return SpiritualJourneyOverview(
+        todayPct: pctForDays(1),
+        weekPct: pctForDays(7),
+        monthPct: pctForDays(30),
+        ninetyDaysPct: pctForDays(90),
+        todayPrayersDone: todayPrayersDone,
+        todayQuranPages: todayQuranPages,
+        todayTasbihCount: todayTasbih,
+      );
+    });
 
 // Worship Statistics Result
 class WorshipCommitmentItem {
@@ -266,84 +294,105 @@ class OverallWorshipStats {
   });
 }
 
-final overallWorshipStatsProvider = FutureProvider.autoDispose<OverallWorshipStats>((ref) async {
-  final worshipRepo = ref.watch(worshipRepositoryProvider);
-  final quranRepo = ref.watch(quranRepositoryProvider);
-  final range = ref.watch(effectiveDateRangeProvider);
-  final calc = ref.watch(commitmentCalculatorProvider);
-  final settings = await ref.watch(appSettingsProvider.future);
+final overallWorshipStatsProvider =
+    FutureProvider.autoDispose<OverallWorshipStats>((ref) async {
+      final worshipRepo = ref.watch(worshipRepositoryProvider);
+      final quranRepo = ref.watch(quranRepositoryProvider);
+      final range = ref.watch(effectiveDateRangeProvider);
+      final calc = ref.watch(commitmentCalculatorProvider);
+      final settings = await ref.watch(appSettingsProvider.future);
 
-  final worships = await worshipRepo.getAllWorships(
-    includeInactive: false,
-    includeRamadan: settings.isRamadanMode,
-  );
-  final records = await worshipRepo.getRecordsByDateRange(range.start, range.end);
-  final quranRecords = await quranRepo.getProgressByDateRange(range.start, range.end);
+      final worships = await worshipRepo.getAllWorships(
+        includeInactive: false,
+        includeRamadan: settings.isRamadanMode,
+      );
+      final records = await worshipRepo.getRecordsByDateRange(
+        range.start,
+        range.end,
+      );
+      final quranRecords = await quranRepo.getProgressByDateRange(
+        range.start,
+        range.end,
+      );
 
-  final days = AppDateUtils.daysInRange(range.start, range.end);
-  final recordIndex = CommitmentCalculator.indexRecords(records);
+      final days = AppDateUtils.daysInRange(range.start, range.end);
+      final recordIndex = CommitmentCalculator.indexRecords(records);
 
-  final List<WorshipCommitmentItem> commitmentList = [];
-  int totalDhikr = 0;
-  int slotsDone = 0;
-  int slotsApplicable = 0;
+      final List<WorshipCommitmentItem> commitmentList = [];
+      int totalDhikr = 0;
+      int slotsDone = 0;
+      int slotsApplicable = 0;
 
-  for (final w in worships) {
-    if (w.type == WorshipType.counter) {
-      for (final r in records) {
-        if (r.worshipId == w.id) totalDhikr += r.currentValue;
+      for (final w in worships) {
+        if (w.type == WorshipType.counter) {
+          for (final r in records) {
+            if (r.worshipId == w.id) totalDhikr += r.currentValue;
+          }
+        }
+        final c = calc.forWorship(
+          worship: w,
+          days: days,
+          recordIndex: recordIndex,
+        );
+        // Did not apply in this period (#22).
+        if (c.applicableDays == 0) continue;
+        slotsDone += c.completedDays;
+        slotsApplicable += c.applicableDays;
+        commitmentList.add(
+          WorshipCommitmentItem(
+            worship: w,
+            totalDaysRecorded: c.applicableDays,
+            daysCompleted: c.completedDays,
+            commitmentPercentage: c.percentage,
+          ),
+        );
       }
-    }
-    final c = calc.forWorship(worship: w, days: days, recordIndex: recordIndex);
-    if (c.applicableDays == 0) continue; // did not apply in this period (#22)
-    slotsDone += c.completedDays;
-    slotsApplicable += c.applicableDays;
-    commitmentList.add(WorshipCommitmentItem(
-      worship: w,
-      totalDaysRecorded: c.applicableDays,
-      daysCompleted: c.completedDays,
-      commitmentPercentage: c.percentage,
-    ));
-  }
 
-  // Rankings only when there is real data (no fabricated lists, #4).
-  final List<WorshipCommitmentItem> top5;
-  final List<WorshipCommitmentItem> needsImprovement;
-  if (slotsDone == 0) {
-    top5 = const [];
-    needsImprovement = const [];
-  } else {
-    final sorted = [...commitmentList]
-      ..sort((a, b) => b.commitmentPercentage.compareTo(a.commitmentPercentage));
-    top5 = sorted.where((i) => i.daysCompleted > 0).take(5).toList();
-    final topIds = top5.map((i) => i.worship.id).toSet();
-    needsImprovement = sorted.reversed
-        .where((i) => !topIds.contains(i.worship.id) && i.commitmentPercentage < 100)
-        .take(5)
-        .toList();
-  }
+      // Rankings only when there is real data (no fabricated lists, #4).
+      final List<WorshipCommitmentItem> top5;
+      final List<WorshipCommitmentItem> needsImprovement;
+      if (slotsDone == 0) {
+        top5 = const [];
+        needsImprovement = const [];
+      } else {
+        final sorted = [...commitmentList]
+          ..sort(
+            (a, b) => b.commitmentPercentage.compareTo(a.commitmentPercentage),
+          );
+        top5 = sorted.where((i) => i.daysCompleted > 0).take(5).toList();
+        final topIds = top5.map((i) => i.worship.id).toSet();
+        needsImprovement = sorted.reversed
+            .where(
+              (i) =>
+                  !topIds.contains(i.worship.id) &&
+                  i.commitmentPercentage < 100,
+            )
+            .take(5)
+            .toList();
+      }
 
-  int quranPages = 0;
-  for (final q in quranRecords) {
-    quranPages += q.pagesRead;
-  }
+      int quranPages = 0;
+      for (final q in quranRecords) {
+        quranPages += q.pagesRead;
+      }
 
-  final overallRate =
-      slotsApplicable == 0 ? 0.0 : (slotsDone / slotsApplicable * 100.0).clamp(0.0, 100.0);
+      final overallRate = slotsApplicable == 0
+          ? 0.0
+          : (slotsDone / slotsApplicable * 100.0).clamp(0.0, 100.0);
 
-  // Days with >= 70% of the applicable ACTIVE worships completed (#16).
-  final successfulDays = calc.successfulDays(
-    worships: worships,
-    days: days,
-    recordIndex: recordIndex,
-  );
+      // Days with >= 70% of the applicable ACTIVE worships completed (#16).
+      final successfulDays = calc.successfulDays(
+        worships: worships,
+        days: days,
+        recordIndex: recordIndex,
+      );
 
-  return OverallWorshipStats(
-    topWorships: top5,
-    needsImprovementWorships: needsImprovement,
-    totalDhikrCount: totalDhikr,
-    totalQuranPages: quranPages,
-    overallCommitmentRate: overallRate,
-    successfulDaysCount: successfulDays,
-  );
-});
+      return OverallWorshipStats(
+        topWorships: top5,
+        needsImprovementWorships: needsImprovement,
+        totalDhikrCount: totalDhikr,
+        totalQuranPages: quranPages,
+        overallCommitmentRate: overallRate,
+        successfulDaysCount: successfulDays,
+      );
+    });

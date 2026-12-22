@@ -241,30 +241,17 @@ class HomeActions {
   /// Logging is only allowed for today and past days (#12).
   bool _isWritable(DateTime date) => !AppDateUtils.isFuture(date);
 
-  Future<void> cyclePrayerStatus(PrayerStatus current) async {
+  /// Sets the status of one of the five prayers for the selected date.
+  /// [PrayerState.notRecorded] clears the log.
+  Future<void> setPrayerStatus(PrayerStatus current, PrayerState state) async {
     final repo = _ref.read(prayerRepositoryProvider);
     final date = _ref.read(selectedDateProvider);
     if (!_isWritable(date)) return;
-
-    PrayerState nextState;
-    switch (current.state) {
-      case PrayerState.notRecorded:
-        nextState = PrayerState.onTime;
-        break;
-      case PrayerState.onTime:
-        nextState = PrayerState.late_;
-        break;
-      case PrayerState.late_:
-        nextState = PrayerState.missed;
-        break;
-      case PrayerState.missed:
-        nextState = PrayerState.notRecorded;
-        break;
-    }
+    if (current.state == state && current.id.isNotEmpty) return;
 
     final newStatus = current.copyWith(
       id: current.id.isEmpty ? _uuid.v4() : current.id,
-      state: nextState,
+      state: state,
       date: date,
     );
 
@@ -274,7 +261,9 @@ class HomeActions {
 
   /// Worship writes run one at a time and always start from the stored
   /// record, so quick repeated taps never compute from a stale value.
-  static Future<void> _writeChain = Future.value();
+  /// (Per instance: homeActionsProvider is a single app-wide instance; a
+  /// static chain would also leak across ProviderContainers/test zones.)
+  Future<void> _writeChain = Future.value();
 
   Future<void> _serialWrite(Future<void> Function() body) {
     final next = _writeChain.then((_) => body());
