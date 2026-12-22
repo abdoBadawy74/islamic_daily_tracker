@@ -75,3 +75,38 @@ class QuranProgress {
   static String _dateToString(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
+
+/// The last place the user reached in the Mushaf. Persisted independently of
+/// the per-day [QuranProgress] rows so it survives across days.
+class QuranLastPosition {
+  final int surahNumber;
+  final String surahName;
+  final int? ayahNumber;
+
+  const QuranLastPosition({
+    required this.surahNumber,
+    required this.surahName,
+    this.ayahNumber,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'surahNumber': surahNumber,
+        'surahName': surahName,
+        'ayahNumber': ayahNumber,
+      };
+
+  factory QuranLastPosition.fromJson(Map<String, dynamic> json) =>
+      QuranLastPosition(
+        surahNumber: json['surahNumber'] as int,
+        surahName: json['surahName'] as String,
+        ayahNumber: json['ayahNumber'] as int?,
+      );
+}
+
+/// The home-screen "ورد القرآن" worship (if the user still has it).
+class QuranWirdWorship {
+  final String id;
+  final int target;
+
+  const QuranWirdWorship({required this.id, required this.target});
+}

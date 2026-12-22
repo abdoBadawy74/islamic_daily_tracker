@@ -1,6 +1,7 @@
 import 'package:islamic_daily_tracker/data/datasources/local/database_helper.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 class WorshipLocalDatasource {
@@ -37,10 +38,24 @@ class WorshipLocalDatasource {
     await db.update('worships', worship.toMap(), where: 'id = ?', whereArgs: [worship.id]);
   }
 
+  /// Deletes a worship and its history. If it is an app default, its seed key
+  /// is remembered so upgrades never re-add it.
   Future<void> deleteWorship(String id) async {
     final db = await _dbHelper.database;
-    await db.delete('worships', where: 'id = ?', whereArgs: [id]);
-    await db.delete('daily_records', where: 'worship_id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final rows = await txn.query('worships',
+          columns: ['seed_key'], where: 'id = ?', whereArgs: [id]);
+      final seedKey = rows.isEmpty ? null : rows.first['seed_key'] as String?;
+      if (seedKey != null) {
+        await txn.insert(
+          'deleted_seed_keys',
+          {'seed_key': seedKey, 'deleted_at': DateTime.now().toIso8601String()},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await txn.delete('worships', where: 'id = ?', whereArgs: [id]);
+      await txn.delete('daily_records', where: 'worship_id = ?', whereArgs: [id]);
+    });
   }
 
   Future<List<DailyRecord>> getRecordsByDate(DateTime date) async {

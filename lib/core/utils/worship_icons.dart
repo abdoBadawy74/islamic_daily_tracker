@@ -3,6 +3,18 @@ import 'package:flutter/material.dart';
 class WorshipIcons {
   WorshipIcons._();
 
+  /// Categories the user can pick in the add/edit dialog, in display order.
+  static const List<String> selectableCategories = [
+    'prayer',
+    'fasting',
+    'quran',
+    'azkar',
+    'dua',
+    'charity',
+    'knowledge',
+    'general',
+  ];
+
   static IconData getIcon(String iconName) {
     switch (iconName.toLowerCase()) {
       case 'mosque':
@@ -56,6 +68,8 @@ class WorshipIcons {
       case 'azkar':
       case 'dhikr':
         return const Color(0xFFD4A843);
+      case 'dua':
+        return const Color(0xFF6D4C41);
       case 'charity':
         return const Color(0xFF1E88E5);
       case 'knowledge':

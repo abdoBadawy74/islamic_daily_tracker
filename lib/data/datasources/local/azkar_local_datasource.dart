@@ -41,6 +41,79 @@ class AzkarLocalDatasource {
     );
   }
 
+  /// Atomically increments an item's counter (capped at its repetitions) and
+  /// returns the new count, or null if the item doesn't exist.
+  Future<int?> incrementItemCount(String itemId) async {
+    final db = await _dbHelper.database;
+    return db.transaction((txn) async {
+      await txn.rawUpdate(
+        'UPDATE azkar_items SET current_count = MIN(current_count + 1, repetitions) '
+        'WHERE id = ?',
+        [itemId],
+      );
+      final rows = await txn.rawQuery(
+        'SELECT current_count FROM azkar_items WHERE id = ?',
+        [itemId],
+      );
+      if (rows.isEmpty) return null;
+      return rows.first['current_count'] as int?;
+    });
+  }
+
+  Future<void> resetCategoryCounts(String categoryId) async {
+    final db = await _dbHelper.database;
+    await db.rawUpdate(
+      'UPDATE azkar_items SET current_count = 0 WHERE category_id = ?',
+      [categoryId],
+    );
+  }
+
+  static const _lastResetKey = 'azkar_last_reset_date';
+
+  /// Azkar counters are per-day: if the stored reset date isn't [today],
+  /// zero every counter and remember today. Safe to call concurrently (runs in
+  /// a transaction, so only the first caller of the day resets).
+  /// Returns true if a reset happened.
+  Future<bool> ensureDailyReset(DateTime today) async {
+    final db = await _dbHelper.database;
+    final todayStr = _dateStr(today);
+    return db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        'SELECT value FROM app_settings WHERE key = ? LIMIT 1',
+        [_lastResetKey],
+      );
+      final last = rows.isEmpty ? null : rows.first['value'] as String?;
+      if (last == todayStr) return false;
+      await txn.rawUpdate('UPDATE azkar_items SET current_count = 0');
+      await txn.rawInsert(
+        'INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)',
+        [_lastResetKey, todayStr],
+      );
+      return true;
+    });
+  }
+
+  static const _tasbihStateKey = 'tasbih_state';
+
+  /// Raw JSON of the electronic tasbih state, or null if never saved.
+  Future<String?> loadTasbihState() async {
+    final db = await _dbHelper.database;
+    final rows = await db.rawQuery(
+      'SELECT value FROM app_settings WHERE key = ? LIMIT 1',
+      [_tasbihStateKey],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<void> saveTasbihState(String json) async {
+    final db = await _dbHelper.database;
+    await db.rawInsert(
+      'INSERT OR REPLACE INTO app_settings(key, value) VALUES(?, ?)',
+      [_tasbihStateKey, json],
+    );
+  }
+
   Future<List<AzkarProgress>> getProgressByDate(DateTime date) async {
     final db = await _dbHelper.database;
     final results = await db.query(

@@ -121,3 +121,51 @@ class AzkarProgress {
     );
   }
 }
+
+/// Persisted state of the electronic tasbih (مسبحة).
+class TasbihState {
+  final int counter;
+  final int target;
+  final String? activeDhikr;
+  final bool hapticEnabled;
+
+  /// User-added adhkar (shown before the built-in ones).
+  final List<String> customDhikr;
+
+  /// Total taps for [totalDate] (yyyy-MM-dd); reset when the day changes.
+  final int todayTotal;
+  final String? totalDate;
+
+  const TasbihState({
+    this.counter = 0,
+    this.target = 100,
+    this.activeDhikr,
+    this.hapticEnabled = true,
+    this.customDhikr = const [],
+    this.todayTotal = 0,
+    this.totalDate,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'counter': counter,
+        'target': target,
+        'activeDhikr': activeDhikr,
+        'hapticEnabled': hapticEnabled,
+        'customDhikr': customDhikr,
+        'todayTotal': todayTotal,
+        'totalDate': totalDate,
+      };
+
+  factory TasbihState.fromJson(Map<String, dynamic> json) => TasbihState(
+        counter: (json['counter'] as int?) ?? 0,
+        target: (json['target'] as int?) ?? 100,
+        activeDhikr: json['activeDhikr'] as String?,
+        hapticEnabled: (json['hapticEnabled'] as bool?) ?? true,
+        customDhikr: (json['customDhikr'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
+        todayTotal: (json['todayTotal'] as int?) ?? 0,
+        totalDate: json['totalDate'] as String?,
+      );
+}

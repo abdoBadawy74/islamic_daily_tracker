@@ -12,6 +12,10 @@ class WorshipModel {
   final int sortOrder;
   final DateTime createdAt;
 
+  /// Stable key for app-provided default worships (null for user-created ones).
+  /// Used by DB upgrades to find defaults without relying on (editable) names.
+  final String? seedKey;
+
   const WorshipModel({
     required this.id,
     required this.name,
@@ -23,6 +27,7 @@ class WorshipModel {
     this.isRamadanOnly = false,
     this.sortOrder = 0,
     required this.createdAt,
+    this.seedKey,
   });
 
   WorshipModel copyWith({
@@ -36,6 +41,7 @@ class WorshipModel {
     bool? isRamadanOnly,
     int? sortOrder,
     DateTime? createdAt,
+    String? seedKey,
   }) {
     return WorshipModel(
       id: id ?? this.id,
@@ -48,6 +54,7 @@ class WorshipModel {
       isRamadanOnly: isRamadanOnly ?? this.isRamadanOnly,
       sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt ?? this.createdAt,
+      seedKey: seedKey ?? this.seedKey,
     );
   }
 
@@ -63,6 +70,7 @@ class WorshipModel {
       'is_ramadan_only': isRamadanOnly ? 1 : 0,
       'sort_order': sortOrder,
       'created_at': createdAt.toIso8601String(),
+      'seed_key': seedKey,
     };
   }
 
@@ -81,6 +89,7 @@ class WorshipModel {
       isRamadanOnly: (map['is_ramadan_only'] as int?) == 1,
       sortOrder: map['sort_order'] as int? ?? 0,
       createdAt: DateTime.parse(map['created_at'] as String),
+      seedKey: map['seed_key'] as String?,
     );
   }
 
