@@ -1,11 +1,17 @@
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:islamic_daily_tracker/core/services/firebase_messaging_service.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class AppPermissionsStatus {
   final bool notifications;
   final bool location;
+
+  /// Android only; always true on other platforms.
   final bool batteryUnrestricted;
+
+  /// Android 12+ only; always true on other platforms.
   final bool exactAlarm;
 
   const AppPermissionsStatus({
@@ -22,39 +28,72 @@ class AppPermissionsStatus {
 class PermissionsService {
   PermissionsService._();
 
+  static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Requests everything the app needs, in order. Meant to be called from the
+  /// in-app explanation dialog (never at splash).
   static Future<void> requestAllRequiredPermissions() async {
+    // 1. Notifications (local notifications + exact alarms on Android, and
+    //    the FCM/APNs authorization on iOS).
     try {
-      // 1. Notifications + Exact Alarms
       await NotificationService().requestPermissions();
+    } catch (_) {}
+    try {
+      await FirebaseMessagingService().requestPermission();
+    } catch (_) {}
 
-      // 2. Location (for automatic prayer times & Qibla)
-      final locStatus = await Permission.locationWhenInUse.status;
-      if (!locStatus.isGranted && !locStatus.isPermanentlyDenied) {
-        await Permission.locationWhenInUse.request();
+    // 2. Location (automatic prayer times & Qibla). Geolocator works on iOS
+    //    without permission_handler build macros.
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        await Geolocator.requestPermission();
       }
+    } catch (_) {}
 
-      // 3. Exact Alarm (Android 12+)
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final alarmStatus = await Permission.scheduleExactAlarm.status;
-        if (!alarmStatus.isGranted) {
-          await Permission.scheduleExactAlarm.request();
-        }
+    if (!_isAndroid) return;
 
-        // 4. Ignore Battery Optimizations (so background prayer alerts aren't killed)
-        final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
-        if (!batteryStatus.isGranted) {
-          await Permission.ignoreBatteryOptimizations.request();
-        }
+    // 3. Exact alarms (Android 12+) and 4. battery optimisation exemption.
+    try {
+      final alarmStatus = await Permission.scheduleExactAlarm.status;
+      if (!alarmStatus.isGranted) {
+        await Permission.scheduleExactAlarm.request();
       }
+    } catch (_) {}
+    try {
+      final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
+      if (!batteryStatus.isGranted) {
+        await Permission.ignoreBatteryOptimizations.request();
+      }
+    } catch (_) {}
+  }
+
+  static Future<bool> _locationGranted() async {
+    try {
+      final perm = await Geolocator.checkPermission();
+      return perm == LocationPermission.always ||
+          perm == LocationPermission.whileInUse;
     } catch (_) {
-      // Non-fatal on unsupported platforms
+      return false;
+    }
+  }
+
+  static Future<bool> _notificationsGranted() async {
+    final enabled = await NotificationService().areNotificationsEnabled();
+    if (enabled != null) return enabled;
+    try {
+      return await Permission.notification.isGranted;
+    } catch (_) {
+      return false;
     }
   }
 
   static Future<AppPermissionsStatus> getStatus() async {
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      final notif = await Permission.notification.isGranted;
-      final loc = await Permission.locationWhenInUse.isGranted;
+    final notif = await _notificationsGranted();
+    final loc = await _locationGranted();
+
+    if (!_isAndroid) {
+      // Exact alarms and battery optimisation don't exist on iOS.
       return AppPermissionsStatus(
         notifications: notif,
         location: loc,
@@ -63,10 +102,14 @@ class PermissionsService {
       );
     }
 
-    final notif = await Permission.notification.isGranted;
-    final loc = await Permission.locationWhenInUse.isGranted;
-    final battery = await Permission.ignoreBatteryOptimizations.isGranted;
-    final exactAlarm = await Permission.scheduleExactAlarm.isGranted;
+    bool battery = true;
+    bool exactAlarm = true;
+    try {
+      battery = await Permission.ignoreBatteryOptimizations.isGranted;
+    } catch (_) {}
+    try {
+      exactAlarm = await Permission.scheduleExactAlarm.isGranted;
+    } catch (_) {}
 
     return AppPermissionsStatus(
       notifications: notif,

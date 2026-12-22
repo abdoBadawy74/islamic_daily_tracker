@@ -50,8 +50,12 @@ dependencies:
   firebase_messaging: ^17.1.0
   permission_handler: ^13.1.1
   just_audio: ^0.10.6
+  http: ^1.7.0
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

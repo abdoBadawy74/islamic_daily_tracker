@@ -8,6 +8,12 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.ContextCompat
 
+/**
+ * Fires one pre-computed prayer alarm. Alarms are one-shot: the following
+ * days are already scheduled by [PrayerAlarmScheduler] from times computed in
+ * Dart, so nothing is re-armed here (re-arming at now+24h made the adhan
+ * drift as prayer times shift daily).
+ */
 class AdhanReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prayerName = intent.getStringExtra(AdhanForegroundService.EXTRA_PRAYER_NAME) ?: "الصلاة"
@@ -16,8 +22,23 @@ class AdhanReceiver : BroadcastReceiver() {
         val customIqamaPath = intent.getStringExtra(AdhanForegroundService.EXTRA_CUSTOM_IQAMA_PATH) ?: ""
         val adhanEnabled = intent.getBooleanExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, true)
         val mode = intent.getStringExtra(AdhanForegroundService.EXTRA_MODE) ?: "adhan"
-        val alarmId = intent.getIntExtra("alarmId", -1)
-        val repeatDaily = intent.getBooleanExtra("repeatDaily", false)
+
+        // Sound off: a regular notification is enough, no service needed.
+        if (!adhanEnabled) {
+            PrayerNotifier.post(context, prayerName, mode, withSound = false)
+            return
+        }
+
+        // Android 12+: a foreground service may only be started from an
+        // exact alarm (when exact alarms are allowed). Otherwise post a
+        // regular high-priority notification instead of crashing.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (!alarmManager.canScheduleExactAlarms()) {
+                PrayerNotifier.post(context, prayerName, mode, withSound = true)
+                return
+            }
+        }
 
         val serviceIntent = Intent(context, AdhanForegroundService::class.java).apply {
             action = AdhanForegroundService.ACTION_START
@@ -28,23 +49,11 @@ class AdhanReceiver : BroadcastReceiver() {
             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
             putExtra(AdhanForegroundService.EXTRA_MODE, mode)
         }
-        ContextCompat.startForegroundService(context, serviceIntent)
-
-        // Reschedule for next day (+24h)
-        if (repeatDaily && alarmId >= 0) {
-            val nextTrigger = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
-            scheduleExact(
-                context = context,
-                alarmId = alarmId,
-                triggerAtMillis = nextTrigger,
-                prayerName = prayerName,
-                adhanKey = adhanKey,
-                customPath = customPath,
-                customIqamaPath = customIqamaPath,
-                adhanEnabled = adhanEnabled,
-                mode = mode,
-                repeatDaily = true
-            )
+        try {
+            ContextCompat.startForegroundService(context, serviceIntent)
+        } catch (_: Exception) {
+            // e.g. ForegroundServiceStartNotAllowedException (API 31+).
+            PrayerNotifier.post(context, prayerName, mode, withSound = true)
         }
     }
 
@@ -58,13 +67,11 @@ class AdhanReceiver : BroadcastReceiver() {
             customPath: String,
             customIqamaPath: String,
             adhanEnabled: Boolean,
-            mode: String,
-            repeatDaily: Boolean
+            mode: String
         ) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = Intent(context, AdhanReceiver::class.java).apply {
                 putExtra("alarmId", alarmId)
-                putExtra("repeatDaily", repeatDaily)
                 putExtra(AdhanForegroundService.EXTRA_PRAYER_NAME, prayerName)
                 putExtra(AdhanForegroundService.EXTRA_ADHAN_KEY, adhanKey)
                 putExtra(AdhanForegroundService.EXTRA_CUSTOM_PATH, customPath)
@@ -79,12 +86,14 @@ class AdhanReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+                }
+            } catch (_: SecurityException) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-            } else {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
             }
         }
 
@@ -95,9 +104,12 @@ class AdhanReceiver : BroadcastReceiver() {
                 context,
                 alarmId,
                 intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
-            alarmManager.cancel(pending)
+            if (pending != null) {
+                alarmManager.cancel(pending)
+                pending.cancel()
+            }
         }
     }
 }

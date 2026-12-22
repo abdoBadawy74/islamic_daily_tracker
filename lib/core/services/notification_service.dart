@@ -4,8 +4,10 @@ import 'package:audioplayers/audioplayers.dart' as ap;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
+import 'package:islamic_daily_tracker/core/services/prayer_alarm_schedule.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -25,7 +27,26 @@ class NotificationService {
   static const MethodChannel _adhanChannel =
       MethodChannel('com.islamictracker/adhan_alarm');
   bool _initialized = false;
+  Future<void>? _initFuture;
   String _activeCustomAdhanPath = '';
+
+  // Sync coalescing: concurrent syncAllNotifications calls never interleave;
+  // only the newest pending settings are applied after the running sync.
+  Future<void>? _syncRunning;
+  AppSettings? _pendingSync;
+  DateTime? _lastSyncAt;
+
+  /// Days of prayer alarms scheduled ahead natively on Android
+  /// (3 alarms × 5 prayers × 14 days = 210, well under AlarmManager's 500).
+  static const int androidScheduleDays = 14;
+
+  /// Max days of one-shot prayer notifications on iOS / plugin fallback
+  /// (further trimmed by the 64 pending-notification budget).
+  static const int iosScheduleDays = 10;
+
+  /// Max fasting reminders on iOS so prayer alerts keep most of the 64 slots.
+  static const int _iosMaxWhiteDayReminders = 3;
+  static const int _iosMaxSpecialDayReminders = 4;
 
   static const Map<String, String> builtInAdhans = {
     'adhan_qatami': 'أذان الشيخ ناصر القطامي',
@@ -43,11 +64,14 @@ class NotificationService {
   static const String _fastingChannelDesc =
       'تذكير بصيام الاثنين والخميس والأيام القمرية والأيام الخاصة';
 
-  Future<void> init() async {
-    if (_initialized) return;
+  Future<void> init() {
+    if (_initialized) return Future.value();
+    return _initFuture ??= _doInit();
+  }
 
+  Future<void> _doInit() async {
     tz_data.initializeTimeZones();
-    _configureLocalTimeZone();
+    await _configureLocalTimeZone();
 
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const darwinSettings = DarwinInitializationSettings(
@@ -89,7 +113,15 @@ class NotificationService {
     _initialized = true;
   }
 
-  void _configureLocalTimeZone() {
+  /// Sets tz.local from the device's IANA zone (flutter_timezone). Falls back
+  /// to an offset match only when the platform call fails.
+  Future<void> _configureLocalTimeZone() async {
+    try {
+      final info = await FlutterTimezone.getLocalTimezone()
+          .timeout(const Duration(seconds: 2));
+      tz.setLocalLocation(tz.getLocation(info.identifier));
+      return;
+    } catch (_) {}
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final nowOffset = DateTime.now().timeZoneOffset;
     for (final location in tz.timeZoneDatabase.locations.values) {
@@ -125,6 +157,28 @@ class NotificationService {
     }
 
     return granted;
+  }
+
+  /// Whether the OS currently allows this app to post notifications.
+  /// Returns null when it can't be determined.
+  Future<bool?> areNotificationsEnabled() async {
+    await init();
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        return await _plugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>()
+            ?.areNotificationsEnabled();
+      }
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final opts = await _plugin
+            .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin>()
+            ?.checkPermissions();
+        return opts?.isEnabled;
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<AndroidScheduleMode> _getScheduleMode() async {
@@ -234,7 +288,53 @@ class NotificationService {
     );
   }
 
-  Future<void> syncAllNotifications(AppSettings settings) async {
+  /// Re-schedules all prayer and fasting alerts from [settings].
+  ///
+  /// Calls are serialized and coalesced: if a sync is running, the newest
+  /// settings are queued and applied right after it; intermediate ones are
+  /// skipped. The returned future completes once the newest settings passed
+  /// so far have been applied.
+  Future<void> syncAllNotifications(AppSettings settings) {
+    _pendingSync = settings;
+    return _syncRunning ??= _drainSyncQueue();
+  }
+
+  Future<void> _drainSyncQueue() async {
+    try {
+      while (_pendingSync != null) {
+        final next = _pendingSync!;
+        _pendingSync = null;
+        try {
+          await _doSyncAll(next);
+          _lastSyncAt = DateTime.now();
+        } catch (e) {
+          if (kDebugMode) debugPrint('syncAllNotifications failed: $e');
+        }
+      }
+    } finally {
+      _syncRunning = null;
+    }
+  }
+
+  /// Re-syncs only when the last successful sync is older than [maxAge]
+  /// (or happened on a previous day). Used on app start/resume so the
+  /// rolling schedule window keeps moving forward.
+  Future<void> refreshIfStale(
+    AppSettings settings, {
+    Duration maxAge = const Duration(hours: 6),
+  }) async {
+    final last = _lastSyncAt;
+    final now = DateTime.now();
+    final stale = last == null ||
+        now.difference(last) > maxAge ||
+        last.day != now.day ||
+        last.timeZoneOffset != now.timeZoneOffset;
+    if (!stale) return;
+    if (_initialized) await _configureLocalTimeZone();
+    await syncAllNotifications(settings);
+  }
+
+  Future<void> _doSyncAll(AppSettings settings) async {
     await init();
     await _ensurePrayerChannel(settings);
     _activeCustomAdhanPath =
@@ -242,8 +342,10 @@ class NotificationService {
             ? settings.customAdhanPath
             : '';
     final scheduleMode = await _getScheduleMode();
-    await _syncPrayerNotifications(settings, scheduleMode);
-    await _syncFastingNotifications(settings, scheduleMode);
+    // Fasting first so the iOS prayer budget can account for its count.
+    final fastingCount =
+        await _syncFastingNotifications(settings, scheduleMode);
+    await _syncPrayerNotifications(settings, scheduleMode, fastingCount);
   }
 
   Future<void> showFcmNotification({
@@ -294,6 +396,10 @@ class NotificationService {
     DateTimeComponents? matchDateTimeComponents,
     String? payload,
   }) async {
+    if (matchDateTimeComponents == null &&
+        !scheduledDate.isAfter(tz.TZDateTime.now(tz.local))) {
+      return; // never schedule a one-shot in the past
+    }
     try {
       await _plugin.zonedSchedule(
         id: id,
@@ -375,114 +481,111 @@ class NotificationService {
   Future<void> _syncPrayerNotifications(
     AppSettings settings,
     AndroidScheduleMode scheduleMode,
+    int otherPendingCount,
   ) async {
-    final calculatedTimes = PrayerTimeService.getPrayerTimes(
-      settings.latitude,
-      settings.longitude,
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final alerts = PrayerAlarmSchedule.build(
+      now: DateTime.now(),
+      days: isAndroid ? androidScheduleDays : iosScheduleDays,
+      prayerNames: AppConstants.prayerNames,
+      enabled: settings.prayerNotifEnabled,
+      timesFor: (date) =>
+          PrayerTimeService.getPrayerTimesForSettings(settings, date: date),
     );
 
-    for (int i = 0; i < AppConstants.prayerNames.length; i++) {
-      final prayer = AppConstants.prayerNames[i];
-      final id = 100 + i;
-      final preId = 300 + i;
-      final iqamaId = 400 + i;
-      final nativeAdhanId = 500 + i;
-      final nativePreId = 600 + i;
-      final nativeIqamaId = 700 + i;
-      final enabled = settings.prayerNotifEnabled[prayer] ?? true;
+    // Remove previously scheduled plugin prayer notifications (one-shots and
+    // the legacy daily-repeating ones).
+    await _cancelPluginPrayerNotifications();
 
-      await _plugin.cancel(id: id);
-      await _plugin.cancel(id: preId);
-      await _plugin.cancel(id: iqamaId);
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        for (final nId in [nativeAdhanId, nativePreId, nativeIqamaId]) {
-          try {
-            await _adhanChannel.invokeMethod('cancelPrayerAdhan', {'id': nId});
-          } catch (_) {}
-        }
+    if (isAndroid) {
+      try {
+        await _adhanChannel.invokeMethod('schedulePrayerAlarms', {
+          'adhanKey': settings.selectedAdhanKey,
+          'customPath': settings.customAdhanPath,
+          'customIqamaPath': settings.customIqamaPath,
+          'adhanEnabled': settings.adhanEnabled,
+          'alarms': [
+            for (final a in alerts)
+              {
+                'id': a.idFrom(PrayerAlarmSchedule.nativeIdBase),
+                'triggerAtMillis': a.time.millisecondsSinceEpoch,
+                'prayerName': a.prayerName,
+                'mode': a.kind.nativeMode,
+              },
+          ],
+        });
+        return;
+      } catch (e) {
+        if (kDebugMode) debugPrint('native schedulePrayerAlarms failed: $e');
       }
-      if (!enabled) continue;
+    }
 
-      final dt = calculatedTimes[prayer]!;
-      final scheduled = _nextInstanceOfTime(dt.hour, dt.minute);
-      final preDt = dt.subtract(const Duration(minutes: 15));
-      final preScheduled = _nextInstanceOfTime(preDt.hour, preDt.minute);
-      final iqamaDt = dt.add(const Duration(minutes: 15));
-      final iqamaScheduled = _nextInstanceOfTime(iqamaDt.hour, iqamaDt.minute);
-
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          // 1. Native Adhan at prayer time
-          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
-            'id': nativeAdhanId,
-            'triggerAtMillis': scheduled.millisecondsSinceEpoch,
-            'prayerName': prayer,
-            'adhanKey': settings.selectedAdhanKey,
-            'customPath': settings.customAdhanPath,
-            'adhanEnabled': settings.adhanEnabled,
-            'mode': 'adhan',
-          });
-          // 2. Spoken pre-prayer alert ("اقتربت صلاة ...") 15m before
-          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
-            'id': nativePreId,
-            'triggerAtMillis': preScheduled.millisecondsSinceEpoch,
-            'prayerName': prayer,
-            'adhanKey': settings.selectedAdhanKey,
-            'customPath': settings.customAdhanPath,
-            'adhanEnabled': settings.adhanEnabled,
-            'mode': 'pre_prayer',
-          });
-          // 3. Iqama ("قد قامت الصلاة") 15m after
-          await _adhanChannel.invokeMethod('schedulePrayerAdhan', {
-            'id': nativeIqamaId,
-            'triggerAtMillis': iqamaScheduled.millisecondsSinceEpoch,
-            'prayerName': prayer,
-            'adhanKey': settings.selectedAdhanKey,
-            'customPath': settings.customAdhanPath,
-            'customIqamaPath': settings.customIqamaPath,
-            'adhanEnabled': settings.adhanEnabled,
-            'mode': 'iqama',
-          });
-          continue;
-        } catch (_) {}
+    // iOS / fallback: individual one-shot notifications within the budget.
+    final budget = isAndroid
+        ? alerts.length
+        : PrayerAlarmSchedule.iosPrayerBudget(otherPendingCount);
+    final selected = PrayerAlarmSchedule.limitToBudget(alerts, budget);
+    for (final a in selected) {
+      final when = tz.TZDateTime.from(a.time, tz.local);
+      final id = a.idFrom(PrayerAlarmSchedule.pluginIdBase);
+      switch (a.kind) {
+        case PrayerAlertKind.adhan:
+          await _safeZonedSchedule(
+            id: id,
+            title: 'حان الآن وقت صلاة ${a.prayerName}',
+            body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
+            scheduledDate: when,
+            notificationDetails: _prayerNotificationDetails(settings),
+            scheduleMode: scheduleMode,
+            payload: 'prayer_adhan',
+          );
+        case PrayerAlertKind.prePrayer:
+          await _safeZonedSchedule(
+            id: id,
+            title: 'اقتربت صلاة ${a.prayerName}',
+            body: 'متبقي 15 دقيقة على أذان ${a.prayerName}',
+            scheduledDate: when,
+            notificationDetails: _fastingNotificationDetails(),
+            scheduleMode: scheduleMode,
+          );
+        case PrayerAlertKind.iqama:
+          await _safeZonedSchedule(
+            id: id,
+            title: 'حان الآن وقت إقامة صلاة ${a.prayerName}',
+            body: 'قد قامت الصلاة • «الصلاة خير موضوع»',
+            scheduledDate: when,
+            notificationDetails: _fastingNotificationDetails(),
+            scheduleMode: scheduleMode,
+          );
       }
-
-      // Fallback for non-Android
-      await _safeZonedSchedule(
-        id: id,
-        title: 'حان الآن وقت صلاة $prayer',
-        body: 'حيّ على الصلاة، حيّ على الفلاح • لا تنسَ تسجيل صلاتك',
-        scheduledDate: scheduled,
-        notificationDetails: _prayerNotificationDetails(settings),
-        scheduleMode: scheduleMode,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'prayer_adhan',
-      );
-      await _safeZonedSchedule(
-        id: preId,
-        title: 'اقتربت صلاة $prayer',
-        body: 'متبقي 15 دقيقة على أذان $prayer',
-        scheduledDate: preScheduled,
-        notificationDetails: _fastingNotificationDetails(),
-        scheduleMode: scheduleMode,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
-      await _safeZonedSchedule(
-        id: iqamaId,
-        title: 'حان الآن وقت إقامة صلاة $prayer',
-        body: 'قد قامت الصلاة • «الصلاة خير موضوع»',
-        scheduledDate: iqamaScheduled,
-        notificationDetails: _fastingNotificationDetails(),
-        scheduleMode: scheduleMode,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
     }
   }
 
-  Future<void> _syncFastingNotifications(
+  Future<void> _cancelPluginPrayerNotifications() async {
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final p in pending) {
+        if (PrayerAlarmSchedule.isPluginPrayerId(p.id)) {
+          await _plugin.cancel(id: p.id);
+        }
+      }
+    } catch (_) {
+      // pendingNotificationRequests unsupported: cancel legacy IDs directly.
+      for (final base in const [100, 300, 400]) {
+        for (int i = 0; i < 5; i++) {
+          await _plugin.cancel(id: base + i);
+        }
+      }
+    }
+  }
+
+  /// Schedules fasting reminders and returns how many are pending.
+  Future<int> _syncFastingNotifications(
     AppSettings settings,
     AndroidScheduleMode scheduleMode,
   ) async {
+    final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+    int count = 0;
     final time = _parseTime(settings.fastingNotifTime);
     final hour = time.$1;
     final minute = time.$2;
@@ -509,6 +612,7 @@ class NotificationService {
         scheduleMode: scheduleMode,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
+      count += 2;
     }
 
     // 2. White Days / الأيام القمرية (IDs 210..219)
@@ -518,9 +622,10 @@ class NotificationService {
     if (settings.fastingWhiteDaysNotifEnabled) {
       final now = tz.TZDateTime.now(tz.local);
       int slot = 210;
-      for (int offset = 0; offset < 45 && slot < 220; offset++) {
+      final maxSlot = isIOS ? 210 + _iosMaxWhiteDayReminders : 220;
+      for (int offset = 0; offset < 45 && slot < maxSlot; offset++) {
         final remindDay =
-            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+            DateTime(now.year, now.month, now.day + offset);
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -531,11 +636,13 @@ class NotificationService {
         );
         if (!remindDateTime.isAfter(now)) continue;
 
-        final tomorrow = remindDay.add(const Duration(days: 1));
+        final tomorrow =
+            DateTime(remindDay.year, remindDay.month, remindDay.day + 1);
         final hijri = HijriCalendar.fromDate(tomorrow);
         if (hijri.hMonth != 9 &&
             (hijri.hDay == 13 || hijri.hDay == 14 || hijri.hDay == 15)) {
           final monthName = AppDateUtils.hijriMonthNames[hijri.hMonth - 1];
+          count++;
           await _plugin.zonedSchedule(
             id: slot++,
             title: 'تذكير بصيام الأيام القمرية',
@@ -555,9 +662,10 @@ class NotificationService {
     if (settings.fastingSpecialDaysNotifEnabled) {
       final now = tz.TZDateTime.now(tz.local);
       int slot = 220;
-      for (int offset = 0; offset < 90 && slot < 240; offset++) {
+      final maxSlot = isIOS ? 220 + _iosMaxSpecialDayReminders : 240;
+      for (int offset = 0; offset < 90 && slot < maxSlot; offset++) {
         final remindDay =
-            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+            DateTime(now.year, now.month, now.day + offset);
         final remindDateTime = tz.TZDateTime(
           tz.local,
           remindDay.year,
@@ -568,9 +676,11 @@ class NotificationService {
         );
         if (!remindDateTime.isAfter(now)) continue;
 
-        final tomorrow = remindDay.add(const Duration(days: 1));
+        final tomorrow =
+            DateTime(remindDay.year, remindDay.month, remindDay.day + 1);
         final occasion = getSpecialFastingOccasion(tomorrow);
         if (occasion != null) {
+          count++;
           await _plugin.zonedSchedule(
             id: slot++,
             title: 'تذكير بصيام $occasion غداً',
@@ -582,6 +692,7 @@ class NotificationService {
         }
       }
     }
+    return count;
   }
 
   /// Returns the Hijri special fasting occasion name if [date] is one, else null.
@@ -606,12 +717,15 @@ class NotificationService {
     return (h.clamp(0, 23), m.clamp(0, 59));
   }
 
+  // Day arithmetic via calendar fields (not Duration(days: 1)) so the
+  // wall-clock time survives DST transitions.
   tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
     var scheduled =
         tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
     if (!scheduled.isAfter(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
+      scheduled = tz.TZDateTime(
+          tz.local, now.year, now.month, now.day + 1, hour, minute);
     }
     return scheduled;
   }
@@ -619,7 +733,8 @@ class NotificationService {
   tz.TZDateTime _nextInstanceOfWeekday(int weekday, int hour, int minute) {
     var scheduled = _nextInstanceOfTime(hour, minute);
     while (scheduled.weekday != weekday) {
-      scheduled = scheduled.add(const Duration(days: 1));
+      scheduled = tz.TZDateTime(tz.local, scheduled.year, scheduled.month,
+          scheduled.day + 1, hour, minute);
     }
     return scheduled;
   }

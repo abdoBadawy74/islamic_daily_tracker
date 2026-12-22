@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
+import 'package:islamic_daily_tracker/core/services/settings_update_queue.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -205,17 +206,17 @@ class AdhanCatalogNotifier extends StateNotifier<AdhanCatalogState> {
         downloadedPaths: nextDownloaded,
       );
 
-      final repo = _ref.read(settingsRepositoryProvider);
-      final current = await repo.getSettings();
-      final updated = current.copyWith(
-        adhanEnabled: true,
-        selectedAdhanKey: 'custom',
-        customAdhanPath: targetPath,
-        customAdhanName: item.name,
+      final updated = await SettingsUpdateQueue.update(
+        _ref.read(settingsRepositoryProvider),
+        (current) => current.copyWith(
+          adhanEnabled: true,
+          selectedAdhanKey: 'custom',
+          customAdhanPath: targetPath,
+          customAdhanName: item.name,
+        ),
       );
-      await repo.saveAllSettings(updated);
-      await NotificationService().syncAllNotifications(updated);
       _ref.invalidate(appSettingsProvider);
+      await NotificationService().syncAllNotifications(updated);
       return true;
     } catch (_) {
       final nextDownloading = Set<String>.from(state.downloadingKeys)
@@ -236,17 +237,22 @@ class AdhanCatalogNotifier extends StateNotifier<AdhanCatalogState> {
       ..remove(item.key);
     state = state.copyWith(downloadedPaths: nextDownloaded);
 
-    final repo = _ref.read(settingsRepositoryProvider);
-    final current = await repo.getSettings();
-    if (current.customAdhanPath == path) {
-      final updated = current.copyWith(
-        selectedAdhanKey: 'adhan_qatami',
-        customAdhanPath: '',
-        customAdhanName: '',
-      );
-      await repo.saveAllSettings(updated);
-      await NotificationService().syncAllNotifications(updated);
+    var changed = false;
+    final updated = await SettingsUpdateQueue.update(
+      _ref.read(settingsRepositoryProvider),
+      (current) {
+        if (path == null || current.customAdhanPath != path) return current;
+        changed = true;
+        return current.copyWith(
+          selectedAdhanKey: 'adhan_qatami',
+          customAdhanPath: '',
+          customAdhanName: '',
+        );
+      },
+    );
+    if (changed) {
       _ref.invalidate(appSettingsProvider);
+      await NotificationService().syncAllNotifications(updated);
     }
   }
 }

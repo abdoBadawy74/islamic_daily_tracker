@@ -33,9 +33,41 @@ class MainActivity : FlutterActivity() {
                             customPath = customPath,
                             customIqamaPath = customIqamaPath,
                             adhanEnabled = adhanEnabled,
-                            mode = mode,
-                            repeatDaily = true
+                            mode = mode
                         )
+                        result.success(true)
+                    }
+                    "schedulePrayerAlarms" -> {
+                        // Replaces the whole rolling schedule (next N days of
+                        // one-shot alarms computed in Dart) and persists it.
+                        val adhanKey = call.argument<String>("adhanKey") ?: "adhan_qatami"
+                        val customPath = call.argument<String>("customPath") ?: ""
+                        val customIqamaPath = call.argument<String>("customIqamaPath") ?: ""
+                        val adhanEnabled = call.argument<Boolean>("adhanEnabled") ?: true
+                        val raw = call.argument<List<Map<String, Any?>>>("alarms") ?: emptyList()
+                        val entries = raw.mapNotNull { m ->
+                            val id = (m["id"] as? Number)?.toInt()
+                            val trigger = (m["triggerAtMillis"] as? Number)?.toLong()
+                            if (id == null || trigger == null) {
+                                null
+                            } else {
+                                PrayerAlarmScheduler.Entry(
+                                    id = id,
+                                    triggerAtMillis = trigger,
+                                    prayerName = (m["prayerName"] as? String) ?: "الصلاة",
+                                    mode = (m["mode"] as? String) ?: "adhan",
+                                    adhanKey = adhanKey,
+                                    customPath = customPath,
+                                    customIqamaPath = customIqamaPath,
+                                    adhanEnabled = adhanEnabled
+                                )
+                            }
+                        }
+                        PrayerAlarmScheduler.replaceAll(this, entries)
+                        result.success(entries.size)
+                    }
+                    "cancelAllPrayerAlarms" -> {
+                        PrayerAlarmScheduler.cancelAll(this)
                         result.success(true)
                     }
                     "cancelPrayerAdhan" -> {
@@ -59,7 +91,11 @@ class MainActivity : FlutterActivity() {
                             putExtra(AdhanForegroundService.EXTRA_ADHAN_ENABLED, adhanEnabled)
                             putExtra(AdhanForegroundService.EXTRA_MODE, mode)
                         }
-                        ContextCompat.startForegroundService(this, serviceIntent)
+                        try {
+                            ContextCompat.startForegroundService(this, serviceIntent)
+                        } catch (_: Exception) {
+                            PrayerNotifier.post(this, "الظهر", mode, withSound = true)
+                        }
                         result.success(true)
                     }
                     "stopAdhan" -> {

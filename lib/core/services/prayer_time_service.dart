@@ -2,6 +2,8 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hijri/hijri_calendar.dart';
+import 'package:islamic_daily_tracker/data/models/app_settings.dart';
 
 class CityLocation {
   final String name;
@@ -32,15 +34,111 @@ class PrayerTimeService {
     CityLocation('الرباط، المغرب', 34.0209, -6.8416),
   ];
 
+  /// Calculation methods offered in settings: key → Arabic label.
+  /// Keys are persisted in [AppSettings.calculationMethod].
+  static const Map<String, String> calculationMethodLabels = {
+    'egyptian': 'الهيئة المصرية العامة للمساحة',
+    'ummAlQura': 'أم القرى (مكة المكرمة)',
+    'muslimWorldLeague': 'رابطة العالم الإسلامي',
+    'karachi': 'جامعة العلوم الإسلامية بكراتشي',
+    'dubai': 'دبي (الخليج)',
+    'kuwait': 'الكويت',
+    'qatar': 'قطر',
+    'singapore': 'سنغافورة',
+    'turkey': 'رئاسة الشؤون الدينية التركية',
+    'northAmerica': 'أمريكا الشمالية (ISNA)',
+    'moonsightingCommittee': 'لجنة رؤية الهلال',
+  };
+
+  static const Map<String, String> madhabLabels = {
+    'shafi': 'الجمهور (شافعي، مالكي، حنبلي)',
+    'hanafi': 'الحنفي',
+  };
+
+  /// Maps a persisted method key to the adhan package enum. Unknown → egyptian.
+  static CalculationMethod calculationMethodFromKey(String key) {
+    switch (key) {
+      case 'ummAlQura':
+        return CalculationMethod.umm_al_qura;
+      case 'muslimWorldLeague':
+        return CalculationMethod.muslim_world_league;
+      case 'karachi':
+        return CalculationMethod.karachi;
+      case 'northAmerica':
+        return CalculationMethod.north_america;
+      case 'dubai':
+        return CalculationMethod.dubai;
+      case 'kuwait':
+        return CalculationMethod.kuwait;
+      case 'qatar':
+        return CalculationMethod.qatar;
+      case 'singapore':
+        return CalculationMethod.singapore;
+      case 'turkey':
+        return CalculationMethod.turkey;
+      case 'moonsightingCommittee':
+        return CalculationMethod.moon_sighting_committee;
+      case 'egyptian':
+      default:
+        return CalculationMethod.egyptian;
+    }
+  }
+
+  static Madhab madhabFromKey(String key) =>
+      key == 'hanafi' ? Madhab.hanafi : Madhab.shafi;
+
+  /// Sensible default calculation method for a preset city (user can override).
+  static String defaultMethodForCity(String cityName) {
+    if (cityName.contains('السعودية')) return 'ummAlQura';
+    if (cityName.contains('الإمارات')) return 'dubai';
+    if (cityName.contains('قطر')) return 'qatar';
+    if (cityName.startsWith('الكويت')) return 'kuwait';
+    if (cityName.contains('مصر')) return 'egyptian';
+    return 'muslimWorldLeague';
+  }
+
+  /// Builds adhan [CalculationParameters] for [date].
+  ///
+  /// Umm al-Qura: the adhan package does not apply the official Ramadan rule
+  /// (Isha = Maghrib + 120 min instead of 90), so it is applied here when
+  /// [date] falls in Hijri month 9 (after [hijriAdjustment] days).
+  static CalculationParameters buildParameters({
+    required DateTime date,
+    String calculationMethod = 'egyptian',
+    String madhab = 'shafi',
+    int hijriAdjustment = 0,
+  }) {
+    final method = calculationMethodFromKey(calculationMethod);
+    final params = method.getParameters();
+    params.madhab = madhabFromKey(madhab);
+    if (method == CalculationMethod.umm_al_qura) {
+      final hijri = HijriCalendar.fromDate(
+        DateTime(date.year, date.month, date.day + hijriAdjustment),
+      );
+      if (hijri.hMonth == 9) params.ishaInterval = 120;
+    }
+    return params;
+  }
+
+  /// Prayer times for [date] (default today). Pass the user's settings values
+  /// for [calculationMethod], [madhab] and [hijriAdjustment]; use
+  /// [getPrayerTimesForSettings] when an [AppSettings] is at hand.
   static Map<String, DateTime> getPrayerTimes(
     double latitude,
     double longitude, {
     DateTime? date,
+    String calculationMethod = 'egyptian',
+    String madhab = 'shafi',
+    int hijriAdjustment = 0,
   }) {
     final targetDate = date ?? DateTime.now();
     final coordinates = Coordinates(latitude, longitude);
-    final params = CalculationMethod.egyptian.getParameters();
-    params.madhab = Madhab.shafi;
+    final params = buildParameters(
+      date: targetDate,
+      calculationMethod: calculationMethod,
+      madhab: madhab,
+      hijriAdjustment: hijriAdjustment,
+    );
 
     final prayerTimes = PrayerTimes(
       coordinates,
@@ -55,6 +153,21 @@ class PrayerTimeService {
       'المغرب': prayerTimes.maghrib,
       'العشاء': prayerTimes.isha,
     };
+  }
+
+  /// Prayer times using the location, method and madhab saved in [settings].
+  static Map<String, DateTime> getPrayerTimesForSettings(
+    AppSettings settings, {
+    DateTime? date,
+  }) {
+    return getPrayerTimes(
+      settings.latitude,
+      settings.longitude,
+      date: date,
+      calculationMethod: settings.calculationMethod,
+      madhab: settings.madhab,
+      hijriAdjustment: settings.hijriAdjustment,
+    );
   }
 
   static double getQiblaDirection(double latitude, double longitude) {

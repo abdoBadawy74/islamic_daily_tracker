@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
@@ -5,7 +7,10 @@ import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/services/firebase_messaging_service.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
 import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
+import 'package:islamic_daily_tracker/core/services/settings_update_queue.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
+import 'package:islamic_daily_tracker/data/models/app_settings.dart';
+import 'package:islamic_daily_tracker/domain/repositories/settings_repository.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/navigation/main_shell.dart';
 
@@ -16,10 +21,28 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
+/// Caps the splash duration: waits for [work] but never longer than
+/// [maxWait], and never shorter than [minDisplay]. Errors are swallowed.
+Future<void> runSplashTasks(
+  Future<void> work, {
+  Duration minDisplay = const Duration(milliseconds: 1200),
+  Duration maxWait = const Duration(milliseconds: 2500),
+}) async {
+  final started = DateTime.now();
+  try {
+    await work.timeout(maxWait);
+  } catch (_) {
+    // Timeout or failure: continue to the app anyway.
+  }
+  final elapsed = DateTime.now().difference(started);
+  if (elapsed < minDisplay) {
+    await Future<void>.delayed(minDisplay - elapsed);
+  }
+}
+
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final Animation<double> _fadeAnimation;
   late final Animation<double> _scaleAnimation;
 
   @override
@@ -27,50 +50,73 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 900),
     );
-    _fadeAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeIn,
-    );
-    _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
+    // Content is fully visible from the first frame; only a gentle scale-in.
+    _scaleAnimation = Tween<double>(begin: 0.94, end: 1.0).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
     );
     _controller.forward();
-    _bootstrapAndNavigate();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapAndNavigate());
   }
 
   Future<void> _bootstrapAndNavigate() async {
-    try {
-      final repo = ref.read(settingsRepositoryProvider);
-      var settings = await repo.getSettings();
+    // Captured now: background work outlives this screen.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final repo = container.read(settingsRepositoryProvider);
 
-      if (settings.autoLocationEnabled) {
-        final detected = await PrayerTimeService.detectLocation(
-          requestPermissionIfNeeded: false,
-        );
-        if (detected != null) {
-          settings = settings.copyWith(
-            latitude: detected.lat,
-            longitude: detected.lng,
-            locationName: detected.name,
-          );
-          await repo.saveAllSettings(settings);
-          ref.invalidate(appSettingsProvider);
-        }
-      }
+    AppSettings? settings;
+    await runSplashTasks(() async {
+      settings = await repo.getSettings();
+    }());
 
-      await NotificationService().syncAllNotifications(settings);
-      await FirebaseMessagingService().init();
-    } catch (_) {
-      // Non-fatal: continue to main shell even if background sync fails
-    }
-
-    await Future.delayed(const Duration(milliseconds: 1600));
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const MainShell()),
     );
+
+    // Never block navigation on GPS, notifications or network.
+    unawaited(_backgroundStartup(container, repo, settings));
+  }
+
+  static Future<void> _backgroundStartup(
+    ProviderContainer container,
+    SettingsRepository repo,
+    AppSettings? loaded,
+  ) async {
+    try {
+      var settings = loaded ?? await repo.getSettings();
+      // Schedule with what we have first so alarms never lag behind GPS.
+      await NotificationService().syncAllNotifications(settings);
+
+      if (settings.autoLocationEnabled) {
+        final detected = await PrayerTimeService.detectLocation(
+          requestPermissionIfNeeded: false,
+        ).timeout(const Duration(seconds: 20), onTimeout: () => null);
+        if (detected != null) {
+          final moved = (detected.lat - settings.latitude).abs() > 0.01 ||
+              (detected.lng - settings.longitude).abs() > 0.01;
+          settings = await SettingsUpdateQueue.update(
+            repo,
+            (current) => current.copyWith(
+              latitude: detected.lat,
+              longitude: detected.lng,
+              locationName: detected.name,
+            ),
+          );
+          container.invalidate(appSettingsProvider);
+          if (moved) {
+            await NotificationService().syncAllNotifications(settings);
+          }
+        }
+      }
+    } catch (_) {
+      // Non-fatal.
+    }
+    try {
+      // Listeners + topic only; no permission prompt here.
+      await FirebaseMessagingService().init();
+    } catch (_) {}
   }
 
   @override
@@ -91,8 +137,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           ),
         ),
         child: Center(
-          child: FadeTransition(
-            opacity: _fadeAnimation,
+          child: RepaintBoundary(
             child: ScaleTransition(
               scale: _scaleAnimation,
               child: Column(

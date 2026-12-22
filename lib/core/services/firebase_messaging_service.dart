@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -17,18 +19,20 @@ class FirebaseMessagingService {
 
   bool _initialized = false;
 
+  /// Registers FCM listeners and the topic subscription. Never shows a
+  /// permission prompt (see [requestPermission]) and never blocks on the
+  /// network: the topic subscription runs in the background with a timeout.
+  /// Completes when Firebase.initializeApp (started in main) has finished
+  /// or failed. Messaging calls must wait for it.
+  static Future<void> firebaseReady = Future.value();
+
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
+    await firebaseReady;
+    if (Firebase.apps.isEmpty) return; // init failed/timed out: skip FCM
 
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-    final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
 
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       final notification = message.notification;
@@ -40,14 +44,31 @@ class FirebaseMessagingService {
       }
     });
 
+    unawaited(
+      FirebaseMessaging.instance
+          .subscribeToTopic('all_users')
+          .timeout(const Duration(seconds: 15))
+          .catchError((Object e) {
+        if (kDebugMode) debugPrint('FCM topic subscribe failed: $e');
+      }),
+    );
+  }
+
+  /// Asks the OS for notification permission via FCM (iOS / Android 13+).
+  /// Call only from an explained, user-initiated permission flow.
+  Future<bool> requestPermission() async {
+    await firebaseReady;
+    if (Firebase.apps.isEmpty) return false;
     try {
-      await messaging.subscribeToTopic('all_users');
-      final token = await messaging.getToken();
-      if (kDebugMode && token != null) {
-        debugPrint('FCM Token: $token');
-      }
+      final result = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      return result.authorizationStatus == AuthorizationStatus.authorized ||
+          result.authorizationStatus == AuthorizationStatus.provisional;
     } catch (_) {
-      // Non-fatal when offline
+      return false;
     }
   }
 }

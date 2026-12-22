@@ -65,22 +65,22 @@ class QiblaScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_outlined,
-                                color: AppColors.primary, size: 20),
-                            const SizedBox(width: 6),
-                            Text(
-                              settings.locationName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
+                        const Icon(Icons.location_on_outlined,
+                            color: AppColors.primary, size: 20),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            settings.locationName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
                             ),
-                          ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),

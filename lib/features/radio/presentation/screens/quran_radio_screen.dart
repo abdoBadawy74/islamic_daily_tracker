@@ -35,8 +35,12 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
   final AudioPlayer _recordingPlayer = AudioPlayer();
 
   String? _activeStationId;
+  String? _errorStationId;
   bool _isBuffering = false;
   bool _isPlaying = false;
+  StreamSubscription<PlayerState>? _radioStateSub;
+  StreamSubscription<PlaybackEvent>? _radioEventSub;
+  StreamSubscription<PlayerState>? _recordingStateSub;
 
   // Live Recording State
   bool _isRecording = false;
@@ -80,16 +84,22 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
   void initState() {
     super.initState();
     _loadRecordings();
-    _radioPlayer.playerStateStream.listen((state) {
+    _radioStateSub = _radioPlayer.playerStateStream.listen((state) {
       if (!mounted) return;
       final proc = state.processingState;
       setState(() {
         _isPlaying = state.playing && proc == ProcessingState.ready;
-        _isBuffering =
-            proc == ProcessingState.loading || proc == ProcessingState.buffering;
+        _isBuffering = _activeStationId != null &&
+            (proc == ProcessingState.loading ||
+                proc == ProcessingState.buffering);
       });
     });
-    _recordingPlayer.playerStateStream.listen((state) {
+    // Network/stream errors after playback started (connection lost etc.).
+    _radioEventSub = _radioPlayer.playbackEventStream.listen(
+      (_) {},
+      onError: (Object e, StackTrace _) => _onStreamError(),
+    );
+    _recordingStateSub = _recordingPlayer.playerStateStream.listen((state) {
       if (!mounted) return;
       if (state.processingState == ProcessingState.completed) {
         setState(() => _playingRecordingPath = null);
@@ -136,28 +146,47 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
     setState(() {
       _playingRecordingPath = null;
       _activeStationId = station.id;
+      _errorStationId = null;
       _isBuffering = true;
       _isPlaying = false;
     });
 
     try {
       await _radioPlayer.stop();
-      await _radioPlayer.setUrl(station.streamUrl);
-      unawaited(_radioPlayer.play());
+      await _radioPlayer
+          .setUrl(station.streamUrl)
+          .timeout(const Duration(seconds: 20));
+      if (!mounted || _activeStationId != station.id) return;
+      // play() completes only when playback stops, so it isn't awaited here;
+      // its errors are still handled.
+      unawaited(_radioPlayer.play().catchError((Object _) {
+        _onStreamError();
+      }));
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _activeStationId = null;
-        _isBuffering = false;
-        _isPlaying = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر تشغيل البث المباشر، تأكد من اتصال الإنترنت'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      if (_activeStationId != station.id) return;
+      _onStreamError();
     }
+  }
+
+  /// Resets playback state and shows an error for the active station.
+  void _onStreamError() {
+    if (!mounted) return;
+    final failedId = _activeStationId;
+    if (failedId == null) return;
+    unawaited(_radioPlayer.stop().catchError((Object _) {}));
+    unawaited(_stopRecording());
+    setState(() {
+      _errorStationId = failedId;
+      _activeStationId = null;
+      _isBuffering = false;
+      _isPlaying = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تعذر تشغيل البث المباشر، تأكد من اتصال الإنترنت'),
+        backgroundColor: AppColors.error,
+      ),
+    );
   }
 
   Future<void> _startRecording(_RadioStation station) async {
@@ -455,8 +484,19 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
       _isBuffering = false;
       _playingRecordingPath = path;
     });
-    await _recordingPlayer.setFilePath(path);
-    unawaited(_recordingPlayer.play());
+    try {
+      await _recordingPlayer.setFilePath(path);
+      unawaited(_recordingPlayer.play().catchError((Object _) {}));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _playingRecordingPath = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر تشغيل التسجيل'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   Future<void> _deleteRecording(String path) async {
@@ -481,8 +521,22 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
   void dispose() {
     _stopHlsLoop = true;
     _recordingTimer?.cancel();
-    _recordStreamSub?.cancel();
-    _recordSink?.close();
+    _radioStateSub?.cancel();
+    _radioEventSub?.cancel();
+    _recordingStateSub?.cancel();
+    final sub = _recordStreamSub;
+    final sink = _recordSink;
+    _recordStreamSub = null;
+    _recordSink = null;
+    // Stop the source first, then flush buffered bytes before closing so the
+    // last part of an in-progress recording isn't lost.
+    unawaited(() async {
+      try {
+        await sub?.cancel();
+        await sink?.flush();
+        await sink?.close();
+      } catch (_) {}
+    }());
     _recordHttpClient?.close(force: true);
     _radioPlayer.dispose();
     _recordingPlayer.dispose();
@@ -548,6 +602,7 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
             final isSelected = _activeStationId == station.id;
             final isPlayingHere = isSelected && _isPlaying;
             final isBufferingHere = isSelected && _isBuffering;
+            final hasErrorHere = _errorStationId == station.id;
 
             return AppCard(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -610,12 +665,16 @@ class _QuranRadioScreenState extends State<QuranRadioScreen> {
                         Text(
                           isBufferingHere
                               ? 'جاري الاتصال بالبث المباشر...'
-                              : station.subtitle,
+                              : hasErrorHere
+                                  ? 'تعذر الاتصال بالبث • اضغط لإعادة المحاولة'
+                                  : station.subtitle,
                           style: TextStyle(
                             fontSize: 12,
                             color: isBufferingHere
                                 ? station.color
-                                : AppColors.textSecondary,
+                                : hasErrorHere
+                                    ? AppColors.error
+                                    : AppColors.textSecondary,
                           ),
                         ),
                       ],
