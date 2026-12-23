@@ -226,7 +226,6 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
                   title: const Text('تفعيل العبادة'),
                   subtitle: const Text('إظهارها في الصفحة الرئيسية'),
                   value: _isActive,
-                  activeThumbColor: AppColors.primary,
                   contentPadding: EdgeInsets.zero,
                   onChanged: (val) => setState(() => _isActive = val),
                 ),
@@ -296,6 +295,16 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
     }
   }
 
+  /// Some fasts only show on their own days; say so, or the user adds one
+  /// and can't find it.
+  String _savedMessage(WorshipModel saved) {
+    final done = widget.worshipToEdit != null
+        ? 'تم تعديل العبادة بنجاح'
+        : 'تمت إضافة العبادة بنجاح';
+    final hint = WorshipSchedule.visibilityHint(saved);
+    return hint == null ? done : '$done. $hint';
+  }
+
   Future<void> _saveWorship() async {
     if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
@@ -306,6 +315,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
         ? 1
         : DigitUtils.tryParseInt(_targetController.text) ?? 1;
 
+    final WorshipModel saved;
     try {
       if (widget.worshipToEdit != null) {
         final old = widget.worshipToEdit!;
@@ -326,6 +336,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
           isActive: _isActive,
         );
         await controller.updateWorship(updated);
+        saved = updated;
       } else {
         final newWorship = WorshipModel(
           id: const Uuid().v4(),
@@ -339,6 +350,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
           createdAt: DateTime.now(),
         );
         await controller.addWorship(newWorship);
+        saved = newWorship;
       }
     } catch (e) {
       if (mounted) {
@@ -358,11 +370,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
       Navigator.pop(context);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            widget.worshipToEdit != null
-                ? 'تم تعديل العبادة بنجاح'
-                : 'تمت إضافة العبادة بنجاح',
-          ),
+          content: Text(_savedMessage(saved)),
           backgroundColor: AppColors.primary,
         ),
       );

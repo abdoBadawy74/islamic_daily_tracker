@@ -288,7 +288,6 @@ class _ManagedWorshipTile extends StatelessWidget {
             child: Switch(
               key: const ValueKey('worship-active-switch'),
               value: active,
-              activeThumbColor: AppColors.primary,
               onChanged: (_) => onToggleActive(),
             ),
           ),

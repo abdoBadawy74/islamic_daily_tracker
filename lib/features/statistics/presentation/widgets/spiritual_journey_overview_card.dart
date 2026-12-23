@@ -52,8 +52,11 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
                   Expanded(
                     child: _buildMetricCard(
                       title: 'القرآن',
-                      value: '${data.todayQuranPages} ص',
-                      percent: (data.todayQuranPages / 20.0).clamp(0.0, 1.0),
+                      value: '${data.todayQuranPages} ربع',
+                      percent: data.todayQuranTarget <= 0
+                          ? 0.0
+                          : (data.todayQuranPages / data.todayQuranTarget)
+                                .clamp(0.0, 1.0),
                       color: AppColors.emerald,
                       icon: FontAwesomeIcons.bookQuran,
                     ),

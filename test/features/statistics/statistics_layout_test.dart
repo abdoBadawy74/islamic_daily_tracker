@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
+import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
+import 'package:islamic_daily_tracker/domain/repositories/azkar_repository.dart';
 import 'package:islamic_daily_tracker/domain/repositories/quran_repository.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/calendar_history_screen.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
@@ -23,6 +25,14 @@ class _EmptyQuranRepository implements QuranRepository {
     if (name.contains('getTotalPagesRead')) return Future.value(0);
     return Future.value(null);
   }
+}
+
+/// Azkar repository with no saved tasbih.
+class _EmptyAzkarRepository implements AzkarRepository {
+  @override
+  Future<TasbihState?> loadTasbihState() async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -62,6 +72,7 @@ void main() {
         selectedDate: today,
       ),
       quranRepositoryProvider.overrideWithValue(_EmptyQuranRepository()),
+      azkarRepositoryProvider.overrideWithValue(_EmptyAzkarRepository()),
     ];
   }
 

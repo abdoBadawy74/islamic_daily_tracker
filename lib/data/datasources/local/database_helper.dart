@@ -174,9 +174,31 @@ class DatabaseHelper {
       // missing default may simply never have existed, so don't mark it deleted.
       await _migrateToSeedKeys(db, markMissingAsDeleted: oldVersion >= 9);
     }
+    if (oldVersion < 11) await _backfillQuranLog(db);
     // Future versions: just add new entries (with new keys) to
     // AppConstants.defaultWorships / ramadanWorships; they are inserted here.
     await _insertMissingDefaultWorships(db);
+  }
+
+  /// v10 -> v11: quarters logged on the home "ورد القرآن" card used to stay
+  /// out of `quran_progress`, so the Quran total, history and statistics
+  /// missed them. Copies them over; an existing higher value is kept.
+  Future<void> _backfillQuranLog(DatabaseExecutor db) async {
+    const wirdRecords =
+        'SELECT r.id, r.date, r.current_value, r.target_value '
+        'FROM daily_records r WHERE r.current_value > 0 AND r.worship_id = ('
+        "SELECT id FROM worships WHERE seed_key = 'quran_wird' "
+        "OR name = 'ورد القرآن' ORDER BY is_active DESC LIMIT 1)";
+    await db.execute(
+      'UPDATE quran_progress SET pages_read = MAX(pages_read, COALESCE('
+      '(SELECT h.current_value FROM ($wirdRecords) h '
+      'WHERE h.date = quran_progress.date), 0))',
+    );
+    await db.execute(
+      'INSERT OR IGNORE INTO quran_progress(id, date, pages_read, daily_target) '
+      'SELECT h.id, h.date, h.current_value, h.target_value '
+      'FROM ($wirdRecords) h',
+    );
   }
 
   Future<void> _onOpen(Database db) async {

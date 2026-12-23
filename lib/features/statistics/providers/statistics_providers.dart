@@ -168,6 +168,7 @@ class SpiritualJourneyOverview {
   final double ninetyDaysPct;
   final int todayPrayersDone;
   final int todayQuranPages;
+  final int todayQuranTarget;
   final int todayTasbihCount;
 
   const SpiritualJourneyOverview({
@@ -177,6 +178,7 @@ class SpiritualJourneyOverview {
     required this.ninetyDaysPct,
     required this.todayPrayersDone,
     required this.todayQuranPages,
+    required this.todayQuranTarget,
     required this.todayTasbihCount,
   });
 }
@@ -188,6 +190,17 @@ final commitmentCalculatorProvider = Provider<CommitmentCalculator>((ref) {
     isSpecialFastingDay: ref.watch(specialFastingDayProvider),
   );
 });
+
+/// Counters that are remembrance of Allah; prayer counters such as
+/// "الصف الأول" are not.
+bool _isDhikrCounter(WorshipModel w) =>
+    w.type == WorshipType.counter &&
+    const ['azkar', 'dhikr', 'dua'].contains(w.category);
+
+/// Taps on the electronic tasbih per day key (yyyy-MM-dd).
+Future<Map<String, int>> _tasbihTotals(Ref ref) async =>
+    (await ref.watch(azkarRepositoryProvider).loadTasbihState())?.dailyTotals ??
+    const {};
 
 final spiritualJourneyOverviewProvider =
     FutureProvider.autoDispose<SpiritualJourneyOverview>((ref) async {
@@ -226,12 +239,13 @@ final spiritualJourneyOverviewProvider =
       final todayQuran = await quranRepo.getProgressByDate(today);
       final todayQuranPages = todayQuran?.pagesRead ?? 0;
 
-      // Today dhikr: sum of counter worships logged today
+      // Today dhikr: dhikr counters logged today + the electronic tasbih
       final counterIds = {
         for (final w in worships)
-          if (w.type == WorshipType.counter) w.id,
+          if (_isDhikrCounter(w)) w.id,
       };
-      int todayTasbih = 0;
+      final tasbih = await _tasbihTotals(ref);
+      int todayTasbih = tasbih[AppDateUtils.dateToKey(today)] ?? 0;
       for (final r in records) {
         if (AppDateUtils.isSameDay(r.date, today) &&
             counterIds.contains(r.worshipId)) {
@@ -257,6 +271,7 @@ final spiritualJourneyOverviewProvider =
         ninetyDaysPct: pctForDays(90),
         todayPrayersDone: todayPrayersDone,
         todayQuranPages: todayQuranPages,
+        todayQuranTarget: todayQuran?.dailyTarget ?? settings.dailyQuranTarget,
         todayTasbihCount: todayTasbih,
       );
     });
@@ -319,12 +334,16 @@ final overallWorshipStatsProvider =
       final recordIndex = CommitmentCalculator.indexRecords(records);
 
       final List<WorshipCommitmentItem> commitmentList = [];
+      final tasbih = await _tasbihTotals(ref);
       int totalDhikr = 0;
+      for (final d in days) {
+        totalDhikr += tasbih[AppDateUtils.dateToKey(d)] ?? 0;
+      }
       int slotsDone = 0;
       int slotsApplicable = 0;
 
       for (final w in worships) {
-        if (w.type == WorshipType.counter) {
+        if (_isDhikrCounter(w)) {
           for (final r in records) {
             if (r.worshipId == w.id) totalDhikr += r.currentValue;
           }

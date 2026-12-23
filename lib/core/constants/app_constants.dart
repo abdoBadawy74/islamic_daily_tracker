@@ -261,5 +261,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 10;
+  static const int dbVersion = 11;
 }

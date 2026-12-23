@@ -249,15 +249,17 @@ class CalendarHistoryScreen extends ConsumerWidget {
                       return null;
                     }
 
-                    // Only worships that applied that day (or were logged).
+                    // Worships whose rule applies that day (or were logged).
+                    // Ignores created_at like the home progress, so both
+                    // screens agree and the total doesn't grow per tick.
                     final shown = worships.where((w) {
-                      return WorshipSchedule.appliesOn(
-                        w,
-                        selectedDate,
-                        hijriOffset: hijriOffset,
-                        isSpecialFastingDay: isSpecial,
-                        hasMetRecord: WorshipGoal.isMet(w, recOf(w)),
-                      );
+                      return WorshipGoal.isMet(w, recOf(w)) ||
+                          WorshipSchedule.ruleApplies(
+                            w,
+                            selectedDate,
+                            hijriOffset: hijriOffset,
+                            isSpecialFastingDay: isSpecial,
+                          );
                     }).toList();
 
                     if (records.isEmpty) {

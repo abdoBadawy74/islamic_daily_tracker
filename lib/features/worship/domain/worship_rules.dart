@@ -144,6 +144,19 @@ class WorshipSchedule {
       w.seedKey == 'fast_special_days' ||
       (_isFasting(w) && w.name.contains('الخاصة'));
 
+  /// Arabic note on when a fast is shown, or null if it shows every day.
+  static String? visibilityHint(WorshipModel w) {
+    if (_isMonday(w)) return 'تظهر في صفحة الصيام يوم الاثنين فقط';
+    if (_isThursday(w)) return 'تظهر في صفحة الصيام يوم الخميس فقط';
+    if (_isWhiteDays(w)) {
+      return 'تظهر في صفحة الصيام أيام ١٣ و١٤ و١٥ من الشهر الهجري';
+    }
+    if (_isSpecialDays(w)) {
+      return 'تظهر في صفحة الصيام في المواسم الخاصة مثل عاشوراء وعرفة';
+    }
+    return null;
+  }
+
   /// Voluntary fasts that are superseded by the obligatory fast in Ramadan.
   static bool _isSunnahFast(WorshipModel w) =>
       _isMonday(w) || _isThursday(w) || _isWhiteDays(w) || _isSpecialDays(w);
@@ -210,14 +223,22 @@ class WorshipSchedule {
       hijriOffset: hijriOffset,
       isSpecialFastingDay: isSpecialFastingDay,
     )) {
-      return false;
+      return hasMetRecord &&
+          _isSpecialDays(w) &&
+          visibleInFastingScreen(
+            w,
+            date,
+            hijriOffset: hijriOffset,
+            isSpecialFastingDay: isSpecialFastingDay,
+          );
     }
     if (hasMetRecord) return true;
     return AppDateUtils.daysBetween(w.createdAt, date) >= 0;
   }
 
-  /// Wider window used only to decide whether to SHOW a fasting item on the
-  /// fasting screen (lets users log the white days around 13-15, etc.).
+  /// Whether to SHOW a fasting item on the fasting screen. Special fasts get
+  /// a wider window than their rule (e.g. the six of Shawwal on any day after
+  /// Eid); a day logged in it still counts, see [appliesOn].
   static bool visibleInFastingScreen(
     WorshipModel w,
     DateTime date, {
@@ -231,7 +252,7 @@ class WorshipSchedule {
     }
     if (_isMonday(w)) return date.weekday == DateTime.monday;
     if (_isThursday(w)) return date.weekday == DateTime.thursday;
-    if (_isWhiteDays(w)) return h.hDay >= 11 && h.hDay <= 16;
+    if (_isWhiteDays(w)) return h.hDay >= 13 && h.hDay <= 15;
     if (_isSpecialDays(w)) {
       if (isSpecialFastingDay?.call(date) ?? false) return true;
       // Tasu'a/Ashura and the day around them.

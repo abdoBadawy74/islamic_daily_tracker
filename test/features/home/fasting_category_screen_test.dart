@@ -96,7 +96,7 @@ void main() {
     expect(find.text('شهر رجب: 2 / 6 يوم'), findsOneWidget);
   });
 
-  testWidgets('white days are offered around 13-15 and counted on 13-15', (
+  testWidgets('white days are offered and counted on 13-15', (
     tester,
   ) async {
     final d13 = _greg(1448, 7, 13);
@@ -140,5 +140,23 @@ void main() {
     expect(find.text('صيام شهر رمضان'), findsOneWidget);
     final len = AppDateUtils.hijriOf(d).lengthOfMonth;
     expect(find.text('شهر رمضان: 0 / $len يوم'), findsOneWidget);
+  });
+
+  testWidgets('custom fasts show every day, a weekday-named one on its day', (
+    tester,
+  ) async {
+    final list = [
+      worship('a', '.'),
+      worship('b', 'يوم'),
+      worship('c', 'الاثنين'),
+    ];
+    await pump(tester, AppDateUtils.addDays(monday, 2), list);
+    expect(find.text('.'), findsOneWidget);
+    expect(find.text('يوم'), findsOneWidget);
+    expect(find.text('الاثنين'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, monday, list);
+    expect(find.text('الاثنين'), findsOneWidget);
   });
 }

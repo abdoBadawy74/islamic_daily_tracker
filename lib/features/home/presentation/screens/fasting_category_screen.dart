@@ -165,7 +165,7 @@ class FastingCategoryScreen extends ConsumerWidget {
               emptyTitle: forbidden != null
                   ? 'لا صيام في هذا اليوم'
                   : 'لا يوجد صيام مسنون محدد لهذا اليوم',
-              emptySubtitle: forbidden != null ? 'تقبّل الله منا ومنكم' : 'صيام الاثنين والخميس يظهر في يومه، والأيام القمرية حول ١٣-١٥ من الشهر الهجري',
+              emptySubtitle: forbidden != null ? 'تقبّل الله منا ومنكم' : 'صيام الاثنين والخميس يظهر في يومه، والأيام القمرية أيام ١٣ و١٤ و١٥ من الشهر الهجري',
               filter: (w) {
                 if (w.category != 'fasting') return false;
                 return WorshipSchedule.visibleInFastingScreen(

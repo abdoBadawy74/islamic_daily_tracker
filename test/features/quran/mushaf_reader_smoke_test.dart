@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/surah_detail_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/services/quran_library_bootstrap.dart';
+import 'package:quran_library/quran_library.dart' as ql;
 
 /// Smoke test: opens سورة الإخلاص in the quran_library-backed reader, taps
 /// the page and checks that our overlay names the surah that was opened
@@ -43,6 +44,87 @@ void main() {
     try {
       tmp.deleteSync(recursive: true);
     } catch (_) {}
+  });
+
+  testWidgets('the basmala is no wider than the ayah lines (الأنعام)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      for (final (family, file) in const [
+        ('bismillah', 'vertopal.com_QCF_Bismillah-Regular.ttf'),
+        ('surahName', 'surah_name_naskh.ttf'),
+      ]) {
+        const root = 'packages/quran_library';
+        await (FontLoader('$root/$family')
+              ..addFont(rootBundle.load('$root/assets/fonts/$file')))
+            .load();
+      }
+      final done = Completer<void>();
+      runZonedGuarded(
+        () async {
+          await QuranLibraryBootstrap.ensureInitialized();
+          done.complete();
+        },
+        (e, _) {
+          if (!done.isCompleted && !QuranLibraryBootstrap.isReady) {
+            done.completeError(e);
+          }
+        },
+      );
+      await done.future.timeout(const Duration(seconds: 90));
+    });
+
+    final origOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      origOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = origOnError);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SurahDetailScreen(
+              surah: QuranData.surahs.firstWhere((s) => s.number == 6),
+            ),
+          ),
+        ),
+      ),
+    );
+    final basmala = find.descendant(
+      of: find.byType(ql.BasmallahWidget),
+      matching: find.byType(RichText),
+    );
+    for (var i = 0; i < 50 && basmala.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(basmala, findsOneWidget);
+    final column = find
+        .ancestor(
+          of: find.byType(ql.BasmallahWidget),
+          matching: find.byType(Column),
+        )
+        .first;
+    final lines = find.descendant(
+      of: column,
+      matching: find.byType(ql.QpcV4RichTextLine),
+    );
+    final widest = lines
+        .evaluate()
+        .map((e) => tester.getSize(find.byWidget(e.widget)).width)
+        .reduce((a, b) => a > b ? a : b);
+    expect(tester.getSize(basmala).width, lessThan(widest));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('opens الإخلاص on page 604 and the overlay names it', (

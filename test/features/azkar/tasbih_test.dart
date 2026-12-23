@@ -39,6 +39,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('3'), findsWidgets);
     expect(repo.tasbih?.counter, 3);
+    expect(repo.tasbih?.dailyTotals.values, [3], reason: 'feeds the stats');
 
     // Reopen: count restored.
     await t.pumpWidget(const SizedBox());

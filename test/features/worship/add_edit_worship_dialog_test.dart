@@ -88,4 +88,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.worships.single.iconName, 'charity');
   });
+
+  testWidgets('adding a weekday fast says on which day it will show', (
+    tester,
+  ) async {
+    await pumpDialog(tester, category: 'fasting');
+    await tester.enterText(
+      find.byKey(const ValueKey('worship-form-name')),
+      'الاثنين',
+    );
+    await tester.tap(find.text('إضافة').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('يوم الاثنين فقط'), findsOneWidget);
+  });
 }

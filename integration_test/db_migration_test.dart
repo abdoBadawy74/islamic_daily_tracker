@@ -175,6 +175,20 @@ Future<void> _createV9Database() async {
   await rec('r2', 'custom-1', '2026-12-02', 1, 1);
   await rec('r3', 'v9-3', '2026-12-01', 0, 7); // النوافل 7/12
   await rec('r4', 'v9-r-25', '2026-12-03', 1, 1); // Ramadan copy of القيام
+  // Quarters logged on the home card, which v9 kept out of quran_progress.
+  final wird = (await db.query(
+    'worships',
+    columns: ['id'],
+    where: "name = 'ورد القرآن'",
+  )).first['id'] as String;
+  await rec('q1', wird, '2026-12-01', 1, 4);
+  await rec('q2', wird, '2026-12-02', 0, 2);
+  await db.insert('quran_progress', {
+    'id': 'qp2',
+    'date': '2026-12-02',
+    'pages_read': 5,
+    'last_surah_name': 'البقرة',
+  });
   await db.insert('prayers', {
     'id': 'p1',
     'prayer_name': 'الفجر',
@@ -211,6 +225,10 @@ void main() {
       expect(qiyamRec.single['is_completed'], 1, reason: '$phase: Ramadan القيام history merged');
       final orphans = await e2e.q('SELECT COUNT(*) c FROM daily_records r LEFT JOIN worships w ON w.id=r.worship_id WHERE w.id IS NULL');
       expect(orphans.first['c'], 0, reason: '$phase: no orphaned records');
+      final quran = await e2e.q('SELECT date, pages_read p, last_surah_name s FROM quran_progress ORDER BY date');
+      expect(quran.map((r) => (r['date'], r['p'], r['s'])),
+          [('2026-12-01', 4, null), ('2026-12-02', 5, 'البقرة')],
+          reason: '$phase: home quarters copied, higher Quran value kept');
       final prayers = await e2e.q('SELECT COUNT(*) c FROM prayers');
       expect(prayers.first['c'], 1, reason: '$phase: prayer log kept');
       final version = await e2e.q('PRAGMA user_version');

@@ -34,6 +34,8 @@ class _ElectronicTasbihScreenState
   int _counter = 0;
   int _target = 100;
   int _totalSessionCount = 0; // total for today (persisted per day)
+  String _totalDay = _todayStr(); // the day _totalSessionCount belongs to
+  final Map<String, int> _dailyTotals = {};
   bool _hapticEnabled = true;
 
   final List<String> _customDhikr = [];
@@ -89,7 +91,9 @@ class _ElectronicTasbihScreenState
         if (active != null && _dhikrList.contains(active)) {
           _activeDhikr = active;
         }
-        _totalSessionCount = saved.totalDate == _todayStr()
+        _dailyTotals.addAll(saved.dailyTotals);
+        _totalDay = _todayStr();
+        _totalSessionCount = saved.totalDate == _totalDay
             ? saved.todayTotal
             : 0;
       }
@@ -104,8 +108,22 @@ class _ElectronicTasbihScreenState
     hapticEnabled: _hapticEnabled,
     customDhikr: List.unmodifiable(_customDhikr),
     todayTotal: _totalSessionCount,
-    totalDate: _todayStr(),
+    totalDate: _totalDay,
+    dailyTotals: {
+      ..._dailyTotals,
+      if (_totalSessionCount > 0 || _dailyTotals.containsKey(_totalDay))
+        _totalDay: _totalSessionCount,
+    },
   );
+
+  /// Starts a new daily total when midnight passed with the screen open.
+  void _rollOverIfNewDay() {
+    final today = _todayStr();
+    if (_totalDay == today) return;
+    _dailyTotals[_totalDay] = _totalSessionCount;
+    _totalDay = today;
+    _totalSessionCount = 0;
+  }
 
   /// Debounced save so rapid taps don't hammer the database.
   void _persist() {
@@ -140,6 +158,7 @@ class _ElectronicTasbihScreenState
     if (!_loaded) return;
     _triggerVibration(durationMs: 40);
     _update(() {
+      _rollOverIfNewDay();
       _counter++;
       _totalSessionCount++;
     });
@@ -154,6 +173,7 @@ class _ElectronicTasbihScreenState
     if (_counter > 0) {
       _triggerVibration(durationMs: 25);
       _update(() {
+        _rollOverIfNewDay();
         _counter--;
         if (_totalSessionCount > 0) _totalSessionCount--;
       });

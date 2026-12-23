@@ -543,7 +543,12 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       );
     }
 
-    final viewKey = (_palette.key, Object.hashAll(bookmarks));
+    // Orientation: the basmala size below depends on it.
+    final viewKey = (
+      _palette.key,
+      Object.hashAll(bookmarks),
+      MediaQuery.orientationOf(context),
+    );
     if (_libraryView == null || _libraryViewKey != viewKey) {
       _libraryViewKey = viewKey;
       _libraryView = _buildLibraryView(bookmarks);
@@ -557,6 +562,10 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
       for (final b in bookmarks) (b.surahNumber, b.ayahNumber),
     };
     final headerColor = p.badgeText;
+    final pageBasmala = ql.BasmalaStyle.downloadFonts(
+      isDark: p.isDark,
+      context: context,
+    );
     return KeyedSubtree(
       key: const ValueKey('mushaf_library_view'),
       // Mushaf pages are laid out line-for-line like the printed page; the
@@ -598,7 +607,13 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                 QuranLibraryBootstrap.surahAyahFromUnique(a.ayahUQNumber).surah;
             return bookmarked.contains((s, a.ayahNumber));
           },
-          basmalaStyle: ql.BasmalaStyle(basmalaColor: p.textColor),
+          // Keep the library's page metrics: a style without them falls back
+          // to size 50, wider than the ayah lines, and shrinks the whole page.
+          basmalaStyle: ql.BasmalaStyle(
+            basmalaColor: p.textColor,
+            basmalaFontSize: pageBasmala.basmalaFontSize,
+            verticalPadding: pageBasmala.verticalPadding,
+          ),
           topBottomQuranStyle:
               ql.TopBottomQuranStyle.defaults(
                 isDark: p.isDark,
@@ -1226,7 +1241,6 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                         style: TextStyle(fontSize: 12),
                       ),
                       value: tajweed,
-                      activeThumbColor: AppColors.primary,
                       onChanged: (val) {
                         ql.QuranLibrary().setTajweedEnabled(val);
                         setSheetState(() {});

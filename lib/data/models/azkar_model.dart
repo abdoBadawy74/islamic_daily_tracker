@@ -136,6 +136,9 @@ class TasbihState {
   final int todayTotal;
   final String? totalDate;
 
+  /// Taps per day (yyyy-MM-dd), used by the statistics.
+  final Map<String, int> dailyTotals;
+
   const TasbihState({
     this.counter = 0,
     this.target = 100,
@@ -144,6 +147,7 @@ class TasbihState {
     this.customDhikr = const [],
     this.todayTotal = 0,
     this.totalDate,
+    this.dailyTotals = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -154,7 +158,22 @@ class TasbihState {
         'customDhikr': customDhikr,
         'todayTotal': todayTotal,
         'totalDate': totalDate,
+        'dailyTotals': dailyTotals,
       };
+
+  static Map<String, int> _totalsFromJson(Map<String, dynamic> json) {
+    final raw = json['dailyTotals'];
+    final date = json['totalDate'];
+    final total = json['todayTotal'];
+    return {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.key is String && e.value is int)
+            e.key as String: e.value as int,
+      // States saved before dailyTotals existed only knew the last day.
+      if (date is String && total is int) date: total,
+    };
+  }
 
   factory TasbihState.fromJson(Map<String, dynamic> json) => TasbihState(
         counter: (json['counter'] as int?) ?? 0,
@@ -167,5 +186,6 @@ class TasbihState {
             const [],
         todayTotal: (json['todayTotal'] as int?) ?? 0,
         totalDate: json['totalDate'] as String?,
+        dailyTotals: _totalsFromJson(json),
       );
 }

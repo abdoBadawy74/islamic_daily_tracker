@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:islamic_daily_tracker/core/constants/app_constants.dart';
 import 'package:islamic_daily_tracker/core/providers.dart';
@@ -6,6 +8,7 @@ import 'package:islamic_daily_tracker/core/services/prayer_time_service.dart';
 import 'package:islamic_daily_tracker/core/services/settings_update_queue.dart';
 import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/data/models/prayer_status.dart';
+import 'package:islamic_daily_tracker/data/models/quran_progress.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/data/models/daily_record.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -92,7 +95,9 @@ class HijriMonthlyWorshipStat {
   final int completedDays;
   final int sumValue;
 
-  /// Days of this Hijri month on which the worship applies (#22).
+  /// Days of this Hijri month on which the worship's rule applies (#22).
+  /// Deliberately ignores created_at, so the monthly target stays the same
+  /// when the user logs days before the worship was added.
   final int applicableDays;
 
   const HijriMonthlyWorshipStat({
@@ -149,7 +154,21 @@ final hijriMonthlyStatsProvider =
         byWorship[w.id] = HijriMonthlyWorshipStat(
           completedDays: c.completedDays,
           sumValue: sum,
-          applicableDays: c.applicableDays,
+          // Special fasts may be logged outside their fixed days (e.g. the
+          // six of Shawwal later in the month), so never show "7 / 6".
+          applicableDays: math.max(
+            c.completedDays,
+            days
+                .where(
+                  (d) => WorshipSchedule.ruleApplies(
+                    w,
+                    d,
+                    hijriOffset: offset,
+                    isSpecialFastingDay: isSpecial,
+                  ),
+                )
+                .length,
+          ),
         );
       }
 
@@ -180,6 +199,9 @@ final dailyProgressProvider = Provider.autoDispose<DailyProgressSummary>((ref) {
   final calc = CommitmentCalculator(
     hijriOffset: ref.watch(hijriOffsetProvider),
     isSpecialFastingDay: ref.watch(specialFastingDayProvider),
+    // The list shows every worship on any day, so count them all: otherwise
+    // the total grows with each tick on days before they were added.
+    ignoreCreatedAt: true,
   );
 
   final (completed, total) = calc.dayTotals(
@@ -372,7 +394,31 @@ class HomeActions {
             );
 
     await repo.saveRecord(record);
+    await _syncQuranLog(worship, date, value, target);
     _ref.invalidate(dailyRecordsProvider);
+  }
+
+  /// Mirrors the home "ورد القرآن" value into the Quran log, which feeds the
+  /// Quran tab, its history and the statistics (the other direction is done
+  /// by QuranActions.logReading).
+  Future<void> _syncQuranLog(
+    WorshipModel worship,
+    DateTime date,
+    int quarters,
+    int target,
+  ) async {
+    if (worship.type != WorshipType.quantity) return;
+    final quran = _ref.read(quranRepositoryProvider);
+    final wird = await quran.getQuranWirdWorship();
+    if (wird?.id != worship.id) return;
+    final existing = await quran.getProgressByDate(date);
+    if (existing == null && quarters == 0) return;
+    await quran.saveProgress(
+      (existing ?? QuranProgress(id: _uuid.v4(), date: date)).copyWith(
+        pagesRead: quarters,
+        dailyTarget: target,
+      ),
+    );
   }
 
   Future<void> updatePrayerNotification(

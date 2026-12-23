@@ -190,6 +190,35 @@ void main() {
     });
   });
 
+  group('WorshipSchedule.visibilityHint', () {
+    test('explains when a custom weekday fast shows up', () {
+      expect(
+        WorshipSchedule.visibilityHint(
+          _w('m', name: 'الاثنين', category: 'fasting'),
+        ),
+        contains('يوم الاثنين'),
+      );
+      expect(
+        WorshipSchedule.visibilityHint(
+          _w('t', name: 'صيام الخميس', category: 'fasting'),
+        ),
+        contains('يوم الخميس'),
+      );
+    });
+
+    test('is null for worships shown every day', () {
+      for (final name in ['.', 'يوم']) {
+        expect(
+          WorshipSchedule.visibilityHint(
+            _w(name, name: name, category: 'fasting'),
+          ),
+          isNull,
+        );
+      }
+      expect(WorshipSchedule.visibilityHint(_w('g', name: 'الاثنين')), isNull);
+    });
+  });
+
   group('CommitmentCalculator (#4, #16, #22)', () {
     const calc = CommitmentCalculator();
     final days = AppDateUtils.daysInRange(

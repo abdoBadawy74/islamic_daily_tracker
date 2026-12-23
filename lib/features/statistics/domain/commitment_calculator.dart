@@ -25,7 +25,14 @@ class CommitmentCalculator {
   final int hijriOffset;
   final bool Function(DateTime date)? isSpecialFastingDay;
 
-  const CommitmentCalculator({this.hijriOffset = 0, this.isSpecialFastingDay});
+  /// Count days before a worship was added too (by its schedule rule only).
+  final bool ignoreCreatedAt;
+
+  const CommitmentCalculator({
+    this.hijriOffset = 0,
+    this.isSpecialFastingDay,
+    this.ignoreCreatedAt = false,
+  });
 
   static String _key(DateTime d) => AppDateUtils.dateToKey(d);
 
@@ -34,6 +41,13 @@ class CommitmentCalculator {
       {for (final r in records) '${r.worshipId}|${_key(r.date)}': r};
 
   bool _applies(WorshipModel w, DateTime day, DailyRecord? rec) =>
+      (ignoreCreatedAt &&
+          WorshipSchedule.ruleApplies(
+            w,
+            day,
+            hijriOffset: hijriOffset,
+            isSpecialFastingDay: isSpecialFastingDay,
+          )) ||
       WorshipSchedule.appliesOn(
         w,
         day,
@@ -87,9 +101,24 @@ class CommitmentCalculator {
     required Map<String, DailyRecord> recordIndex,
     double threshold = 0.7,
   }) {
+    if (worships.isEmpty) return 0;
+    // Before the first worship was added (i.e. before installing), only
+    // logged worships "apply", so a single tick would make a 100% day:
+    // measure those days against the whole list instead.
+    final firstAdded = worships
+        .map((w) => w.createdAt)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    final wholeList = CommitmentCalculator(
+      hijriOffset: hijriOffset,
+      isSpecialFastingDay: isSpecialFastingDay,
+      ignoreCreatedAt: true,
+    );
     var count = 0;
     for (final day in days) {
-      final (done, total) = dayTotals(
+      final calc = AppDateUtils.daysBetween(firstAdded, day) < 0
+          ? wholeList
+          : this;
+      final (done, total) = calc.dayTotals(
         worships: worships,
         day: day,
         recordIndex: recordIndex,

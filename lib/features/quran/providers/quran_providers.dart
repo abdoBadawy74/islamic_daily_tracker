@@ -119,6 +119,8 @@ final todayQuranProgressProvider = FutureProvider.autoDispose<QuranProgress>((re
 // Total Pages Read overall
 final totalPagesReadProvider = FutureProvider.autoDispose<int>((ref) async {
   final repo = ref.watch(quranRepositoryProvider);
+  // The home screen logs quarters too.
+  ref.watch(dailyRecordsProvider);
   return repo.getTotalPagesRead();
 });
 
@@ -126,8 +128,11 @@ final totalPagesReadProvider = FutureProvider.autoDispose<int>((ref) async {
 final quranHistoryProvider = FutureProvider.autoDispose<List<QuranProgress>>((ref) async {
   final repo = ref.watch(quranRepositoryProvider);
   final today = ref.watch(quranTodayProvider);
+  ref.watch(dailyRecordsProvider);
   final start = today.subtract(const Duration(days: 60));
-  return repo.getProgressByDateRange(start, today);
+  final rows = await repo.getProgressByDateRange(start, today);
+  // Days whose reading was set back to 0 are not reading history.
+  return rows.where((r) => r.pagesRead > 0).toList();
 });
 
 // Quran Actions
