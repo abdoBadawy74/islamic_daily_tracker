@@ -15,6 +15,7 @@ import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/features/settings/presentation/screens/adhan_voice_picker_screen.dart';
+import 'package:islamic_daily_tracker/features/settings/presentation/screens/privacy_policy_screen.dart';
 import 'package:islamic_daily_tracker/features/settings/providers/settings_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -601,21 +602,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // ------------------------------------------------------------------ About
 
   Widget _buildAboutCard() {
-    return const AppCard(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(
+          const _SectionHeader(
             icon: FontAwesomeIcons.circleInfo,
             title: 'عن التطبيق',
           ),
-          SizedBox(height: 10),
-          Text(
+          const SizedBox(height: 10),
+          const Text(
             'تطبيق المحاسبة والعبادات اليومية',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
-          SizedBox(height: 4),
-          Text(
+          const SizedBox(height: 4),
+          const Text(
             'تطبيق إسلامي شامل مصمم لمساعدتك على الالتزام بالصلوات الخمس في أوقاتها، ومتابعة الورد القرآني، والأذكار المأثورة، وبناء العادات الإيمانية والمحافظة عليها على مدار العام مع وضع خاص لشهر رمضان المبارك.',
             style: TextStyle(
               fontSize: 12,
@@ -623,14 +624,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               height: 1.6,
             ),
           ),
-          SizedBox(height: 8),
-          Text(
+          const SizedBox(height: 8),
+          const Text(
             'الإصدار: 1.0.0 • لا تنسونا من صالح دعائكم بظهر الغيب',
             style: TextStyle(
               fontSize: 11,
               color: AppColors.goldDark,
               fontWeight: FontWeight.bold,
             ),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            key: const ValueKey('settings_privacy_policy'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacyPolicyScreen(),
+              ),
+            ),
+            icon: const FaIcon(FontAwesomeIcons.shieldHalved, size: 14),
+            label: const Text('سياسة الخصوصية'),
           ),
         ],
       ),
