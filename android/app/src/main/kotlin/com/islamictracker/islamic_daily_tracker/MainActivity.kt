@@ -1,12 +1,21 @@
 package com.islamictracker.islamic_daily_tracker
 
 import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+/**
+ * Must share audio_service's FlutterEngine (the plugin comes in through
+ * quran_library). With a plain FlutterActivity the plugin starts a second,
+ * hidden engine that runs main() again: both copies then create the database
+ * on first launch and one fails with SQLITE_BUSY, leaving a blank home.
+ */
+class MainActivity : AudioServiceActivity() {
     private val channelName = "com.islamictracker/adhan_alarm"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -105,8 +114,36 @@ class MainActivity : FlutterActivity() {
                         startService(stopIntent)
                         result.success(true)
                     }
+                    "isIgnoringBatteryOptimizations" -> {
+                        val pm = getSystemService(POWER_SERVICE) as PowerManager
+                        result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                    }
+                    "openBatterySettings" -> result.success(openBatterySettings())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * Opens the system battery-optimisation list, or the app's own settings
+     * page when a device lacks it. Google Play restricts the direct
+     * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS prompt; these need no permission.
+     */
+    private fun openBatterySettings(): Boolean {
+        val intents = listOf(
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)
+            )
+        )
+        return intents.any { intent ->
+            try {
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }

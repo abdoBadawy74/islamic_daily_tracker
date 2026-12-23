@@ -46,8 +46,11 @@ class E2E {
     expect(errors.toSet(), isEmpty, reason: 'Framework errors during the run');
   }
 
+  /// Stretches every pause on slow emulators: `--dart-define=E2E_SLOW=3`.
+  static const _slow = int.fromEnvironment('E2E_SLOW', defaultValue: 1);
+
   Future<void> wait([int ms = 600]) async {
-    final end = DateTime.now().add(Duration(milliseconds: ms));
+    final end = DateTime.now().add(Duration(milliseconds: ms * _slow));
     while (DateTime.now().isBefore(end)) {
       await t.pump(const Duration(milliseconds: 50));
     }
@@ -63,6 +66,15 @@ class E2E {
     final took = DateTime.now().difference(start);
     expect(find.byType(BottomNavigationBar), findsOneWidget,
         reason: 'App never reached the main shell');
+    // The permissions dialog opens only after the app has read its settings and
+    // the OS permission state, so wait for the outcome, not for a fixed time.
+    for (var i = 0; i < 40; i++) {
+      if (find.text('لاحقاً').evaluate().isNotEmpty) break;
+      final handled = await q(
+          "SELECT value FROM app_settings WHERE key='permissions_prompt_handled'");
+      if (handled.isNotEmpty && handled.first['value'] == '1') break;
+      await wait(500);
+    }
     await wait(1200);
     if (dismissPermissions && find.text('لاحقاً').evaluate().isNotEmpty) {
       await t.tap(find.text('لاحقاً'));

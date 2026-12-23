@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:islamic_daily_tracker/core/services/firebase_messaging_service.dart';
 import 'package:islamic_daily_tracker/core/services/notification_service.dart';
@@ -28,6 +29,23 @@ class AppPermissionsStatus {
 class PermissionsService {
   PermissionsService._();
 
+  static const MethodChannel _channel = MethodChannel(
+    'com.islamictracker/adhan_alarm',
+  );
+
+  /// Asked natively: permission_handler always answers "denied" unless the
+  /// manifest declares the Play-restricted battery exemption permission.
+  static Future<bool> _batteryUnrestricted() async =>
+      await _channel.invokeMethod<bool>('isIgnoringBatteryOptimizations') ??
+      true;
+
+  @visibleForTesting
+  static Future<void> openBatterySettingsIfRestricted() async {
+    if (!await _batteryUnrestricted()) {
+      await _channel.invokeMethod<bool>('openBatterySettings');
+    }
+  }
+
   static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
   /// Requests everything the app needs, in order. Meant to be called from the
@@ -53,7 +71,7 @@ class PermissionsService {
 
     if (!_isAndroid) return;
 
-    // 3. Exact alarms (Android 12+) and 4. battery optimisation exemption.
+    // 3. Exact alarms (Android 12+) and 4. the system battery settings page.
     try {
       final alarmStatus = await Permission.scheduleExactAlarm.status;
       if (!alarmStatus.isGranted) {
@@ -61,10 +79,7 @@ class PermissionsService {
       }
     } catch (_) {}
     try {
-      final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
-      if (!batteryStatus.isGranted) {
-        await Permission.ignoreBatteryOptimizations.request();
-      }
+      await openBatterySettingsIfRestricted();
     } catch (_) {}
   }
 
@@ -105,7 +120,7 @@ class PermissionsService {
     bool battery = true;
     bool exactAlarm = true;
     try {
-      battery = await Permission.ignoreBatteryOptimizations.isGranted;
+      battery = await _batteryUnrestricted();
     } catch (_) {}
     try {
       exactAlarm = await Permission.scheduleExactAlarm.isGranted;
