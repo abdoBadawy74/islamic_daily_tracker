@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:islamic_daily_tracker/features/quran/data/arabic_search_normalizer.dart';
 
 class AyahModel {
   final int number; // Global number 1..6236
@@ -150,33 +152,27 @@ class QuranSearchResult {
   });
 }
 
-class QuranRepository {
-  static final QuranRepository _instance = QuranRepository._internal();
-  factory QuranRepository() => _instance;
-  QuranRepository._internal();
+/// Read-only access to the bundled Quran text (surahs, pages, juz/hizb starts
+/// and ayah search). Named `QuranTextRepository` to avoid clashing with the
+/// domain-level `QuranRepository` (reading-progress persistence).
+class QuranTextRepository {
+  static final QuranTextRepository _instance = QuranTextRepository._internal();
+  factory QuranTextRepository() => _instance;
+  QuranTextRepository._internal();
+
+  /// Creates a fresh, non-singleton instance (tests only).
+  @visibleForTesting
+  QuranTextRepository.forTesting();
 
   Map<int, SurahFullModel>? _surahsCache;
   Map<int, List<MushafAyahItem>>? _pagesMap;
   List<JuzStartInfo>? _juzStarts;
   List<HizbStartInfo>? _hizbStarts;
-  List<({QuranSearchResult item, String normalized})>? _searchIndex;
+  List<({QuranSearchResult item, String normalized, String skeleton})>? _searchIndex;
   bool _isLoading = false;
 
-  static String normalizeArabic(String input) {
-    return input
-        .replaceAll('\uFEFF', '')
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]'), '')
-        .replaceAll('ٱ', 'ا')
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ى', 'ي')
-        .replaceAll('ؤ', 'و')
-        .replaceAll('ئ', 'ي')
-        .replaceAll('ة', 'ه')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
+  static String normalizeArabic(String input) =>
+      ArabicSearchNormalizer.normalize(input);
 
   Future<void> _loadQuranData() async {
     if (_surahsCache != null) return;
@@ -190,6 +186,16 @@ class QuranRepository {
     _isLoading = true;
     try {
       final jsonString = await rootBundle.loadString('assets/data/quran_uthmani.json');
+      loadFromJsonString(jsonString);
+    } finally {
+      _isLoading = false;
+    }
+  }
+
+  /// Parses the Quran JSON (api.alquran.cloud format) and builds all caches.
+  /// Public so tests can feed the asset file without a Flutter binding.
+  @visibleForTesting
+  void loadFromJsonString(String jsonString) {
       final decoded = json.decode(jsonString) as Map<String, dynamic>;
       final surahsList = (decoded['data']['surahs'] as List<dynamic>);
 
@@ -197,7 +203,7 @@ class QuranRepository {
       final pages = <int, List<MushafAyahItem>>{};
       final juzMap = <int, JuzStartInfo>{};
       final hizbMap = <int, HizbStartInfo>{};
-      final searchIdx = <({QuranSearchResult item, String normalized})>[];
+      final searchIdx = <({QuranSearchResult item, String normalized, String skeleton})>[];
 
       for (final s in surahsList) {
         final surahMap = s as Map<String, dynamic>;
@@ -247,6 +253,7 @@ class QuranRepository {
             ),
           );
           final display = ayah.getUthmaniTextForSurah(num);
+          final normalized = normalizeArabic(display);
           searchIdx.add((
             item: QuranSearchResult(
               surahNumber: num,
@@ -256,7 +263,8 @@ class QuranRepository {
               juz: ayah.juz,
               text: display,
             ),
-            normalized: normalizeArabic(display),
+            normalized: normalized,
+            skeleton: ArabicSearchNormalizer.skeleton(normalized),
           ));
         }
       }
@@ -266,9 +274,6 @@ class QuranRepository {
       _hizbStarts = hizbMap.values.toList()
         ..sort((a, b) => a.hizb.compareTo(b.hizb));
       _searchIndex = searchIdx;
-    } finally {
-      _isLoading = false;
-    }
   }
 
   Future<SurahFullModel> getSurah(int surahNumber) async {
@@ -305,15 +310,41 @@ class QuranRepository {
     return _hizbStarts ?? [];
   }
 
+  /// Searches ayahs. Exact (normalized) matches come first, followed by
+  /// looser "skeleton" matches that tolerate Uthmani alef/hamza spelling
+  /// differences.
   Future<List<QuranSearchResult>> searchAyahs(String query, {int limit = 80}) async {
     final q = normalizeArabic(query);
     if (q.length < 2) return [];
     await _loadQuranData();
+    return _search(q, limit);
+  }
+
+  /// Synchronous search over an already-loaded index (tests only).
+  @visibleForTesting
+  List<QuranSearchResult> searchLoaded(String query, {int limit = 80}) {
+    final q = normalizeArabic(query);
+    if (q.length < 2) return [];
+    return _search(q, limit);
+  }
+
+  List<QuranSearchResult> _search(String q, int limit) {
     final idx = _searchIndex ?? [];
     final results = <QuranSearchResult>[];
-    for (final entry in idx) {
-      if (entry.normalized.contains(q)) {
-        results.add(entry.item);
+    final matched = <int>{};
+    for (var i = 0; i < idx.length; i++) {
+      if (idx[i].normalized.contains(q)) {
+        results.add(idx[i].item);
+        matched.add(i);
+        if (results.length >= limit) return results;
+      }
+    }
+    final qs = ArabicSearchNormalizer.skeleton(q);
+    if (qs.length < 2) return results;
+    for (var i = 0; i < idx.length; i++) {
+      if (matched.contains(i)) continue;
+      if (idx[i].skeleton.contains(qs)) {
+        results.add(idx[i].item);
         if (results.length >= limit) break;
       }
     }

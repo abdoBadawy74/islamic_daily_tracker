@@ -26,4 +26,31 @@ class QuranRepositoryImpl implements QuranRepository {
   Future<int> getTotalPagesRead() {
     return _datasource.getTotalPagesRead();
   }
+
+  @override
+  Future<QuranLastPosition?> getLastPosition() => _datasource.getLastPosition();
+
+  @override
+  Future<void> saveLastPosition(QuranLastPosition position) =>
+      _datasource.saveLastPosition(position);
+
+  @override
+  Future<QuranWirdWorship?> getQuranWirdWorship() =>
+      _datasource.getQuranWirdWorship();
+
+  @override
+  Future<int> getQuranWirdValue(String worshipId, DateTime date) =>
+      _datasource.getQuranWirdValue(worshipId, date);
+
+  @override
+  Future<void> upsertQuranWirdRecord({
+    required QuranWirdWorship worship,
+    required DateTime date,
+    required int quarters,
+  }) =>
+      _datasource.upsertQuranWirdRecord(
+        worship: worship,
+        date: date,
+        quarters: quarters,
+      );
 }

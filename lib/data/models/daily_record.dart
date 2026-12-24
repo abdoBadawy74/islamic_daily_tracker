@@ -23,6 +23,9 @@ class DailyRecord {
     return pct.clamp(0.0, 100.0);
   }
 
+  /// Snapshot check using the target stored on the record. UI/statistics
+  /// should use `WorshipGoal.isMet(worship, record)`, which uses the
+  /// worship's CURRENT target/type (#21).
   bool get isGoalMet => currentValue >= targetValue || isCompleted;
 
   DailyRecord copyWith({

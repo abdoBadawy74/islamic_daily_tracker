@@ -121,3 +121,71 @@ class AzkarProgress {
     );
   }
 }
+
+/// Persisted state of the electronic tasbih (مسبحة).
+class TasbihState {
+  final int counter;
+  final int target;
+  final String? activeDhikr;
+  final bool hapticEnabled;
+
+  /// User-added adhkar (shown before the built-in ones).
+  final List<String> customDhikr;
+
+  /// Total taps for [totalDate] (yyyy-MM-dd); reset when the day changes.
+  final int todayTotal;
+  final String? totalDate;
+
+  /// Taps per day (yyyy-MM-dd), used by the statistics.
+  final Map<String, int> dailyTotals;
+
+  const TasbihState({
+    this.counter = 0,
+    this.target = 100,
+    this.activeDhikr,
+    this.hapticEnabled = true,
+    this.customDhikr = const [],
+    this.todayTotal = 0,
+    this.totalDate,
+    this.dailyTotals = const {},
+  });
+
+  Map<String, dynamic> toJson() => {
+        'counter': counter,
+        'target': target,
+        'activeDhikr': activeDhikr,
+        'hapticEnabled': hapticEnabled,
+        'customDhikr': customDhikr,
+        'todayTotal': todayTotal,
+        'totalDate': totalDate,
+        'dailyTotals': dailyTotals,
+      };
+
+  static Map<String, int> _totalsFromJson(Map<String, dynamic> json) {
+    final raw = json['dailyTotals'];
+    final date = json['totalDate'];
+    final total = json['todayTotal'];
+    return {
+      if (raw is Map)
+        for (final e in raw.entries)
+          if (e.key is String && e.value is int)
+            e.key as String: e.value as int,
+      // States saved before dailyTotals existed only knew the last day.
+      if (date is String && total is int) date: total,
+    };
+  }
+
+  factory TasbihState.fromJson(Map<String, dynamic> json) => TasbihState(
+        counter: (json['counter'] as int?) ?? 0,
+        target: (json['target'] as int?) ?? 100,
+        activeDhikr: json['activeDhikr'] as String?,
+        hapticEnabled: (json['hapticEnabled'] as bool?) ?? true,
+        customDhikr: (json['customDhikr'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
+        todayTotal: (json['todayTotal'] as int?) ?? 0,
+        totalDate: json['totalDate'] as String?,
+        dailyTotals: _totalsFromJson(json),
+      );
+}

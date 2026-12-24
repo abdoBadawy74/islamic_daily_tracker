@@ -23,7 +23,8 @@ class AppColors {
   // Text Colors
   static const Color textPrimary = Color(0xFF1A1A2E);
   static const Color textSecondary = Color(0xFF555555);
-  static const Color textLight = Color(0xFF999999);
+  // Darkened from #999999 so hint/caption text reaches 4.5:1 on white.
+  static const Color textLight = Color(0xFF767676);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
 
   // Status Colors
@@ -42,4 +43,36 @@ class AppColors {
   static const Color beige = Color(0xFFF5F0E8);
   static const Color beigeDark = Color(0xFFE8DCC8);
   static const Color beigeLight = Color(0xFFFAF6EF);
+
+  // Deep greens used by the splash, launcher icon and hero surfaces.
+  static const Color splashBackground = Color(0xFF0A3A23);
+  static const Color deepGreen = Color(0xFF0B3D26);
+  static const Color deepGreenLight = Color(0xFF11683F);
+
+  // Surfaces & outlines
+  static const Color surfaceMuted = Color(0xFFF0EADF);
+  static const Color outline = Color(0xFFE2D6C1);
+  static const Color outlineStrong = Color(0xFFCDBB9C);
+  static const Color scrim = Color(0x99000000);
+
+  // Tinted containers (backgrounds for chips, selected states, banners)
+  static const Color primaryContainer = Color(0xFFDCEFDF);
+  static const Color onPrimaryContainer = Color(0xFF0B3D26);
+  static const Color goldContainer = Color(0xFFF8EDCF);
+  static const Color onGoldContainer = Color(0xFF5A4106);
+
+  /// Hero gradient used by headers and the splash.
+  static const LinearGradient primaryGradient = LinearGradient(
+    colors: [primaryDark, primary, emerald],
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+  );
+
+  /// Metallic gold gradient matching the app icon.
+  static const LinearGradient goldGradient = LinearGradient(
+    colors: [Color(0xFFFBEBB5), Color(0xFFE2B95A), Color(0xFFB07F22)],
+    stops: [0, 0.45, 1],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
 }

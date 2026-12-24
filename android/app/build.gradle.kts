@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -5,9 +7,26 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Upload key for Google Play. android/key.properties is git-ignored; without it
+// release builds fall back to the debug key (fine for local installs only).
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
+    // quran_library's recitation checking (Tasmee') is disabled in this app and
+    // only loads its speech engine when a session starts, so the ~85 MB of
+    // onnxruntime / sherpa-onnx native libraries are left out of the APK.
+    packaging {
+        jniLibs {
+            excludes += listOf("**/libonnxruntime.so", "**/libsherpa-onnx-*.so")
+        }
+    }
     namespace = "com.islamictracker.islamic_daily_tracker"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 0 }
+    }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -31,11 +50,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!keystoreProperties.isEmpty) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 }

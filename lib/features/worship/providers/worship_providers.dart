@@ -4,7 +4,9 @@ import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 
 // All Worships (including inactive)
-final allWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((ref) async {
+final allWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((
+  ref,
+) async {
   final repo = ref.watch(worshipRepositoryProvider);
   return repo.getAllWorships(includeInactive: true, includeRamadan: true);
 });
@@ -13,12 +15,19 @@ final allWorshipsProvider = FutureProvider.autoDispose<List<WorshipModel>>((ref)
 final selectedWorshipCategoryProvider = StateProvider<String?>((ref) => null);
 
 // Filtered Worships
-final filteredWorshipsProvider = Provider.autoDispose<List<WorshipModel>>((ref) {
+final filteredWorshipsProvider = Provider.autoDispose<List<WorshipModel>>((
+  ref,
+) {
   final allAsync = ref.watch(allWorshipsProvider);
   final cat = ref.watch(selectedWorshipCategoryProvider);
 
   final list = allAsync.value ?? [];
   if (cat == null || cat.isEmpty) return list;
+  if (cat == 'azkar') {
+    return list
+        .where((w) => w.category == 'azkar' || w.category == 'dhikr')
+        .toList();
+  }
   return list.where((w) => w.category == cat).toList();
 });
 

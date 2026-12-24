@@ -21,48 +21,224 @@ class AppConstants {
     'isha',
   ];
 
-  // Default Worship Items - Organized across the 4 main categories
+  // Default Worship Items - Organized across the 4 main categories.
+  // 'key' is a STABLE seed key stored in worships.seed_key. Never change or
+  // reuse a key: it is how upgrades detect defaults (and user-deleted ones).
   static const List<Map<String, dynamic>> defaultWorships = [
     // 1. الصلاة
-    {'name': 'تكبيرة الإحرام', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 5},
-    {'name': 'الصف الأول', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 5},
-    {'name': 'الصلاة في جماعة', 'type': 'counter', 'category': 'prayer', 'icon': 'mosque', 'target': 5},
-    {'name': 'النوافل', 'type': 'counter', 'category': 'prayer', 'icon': 'prayer', 'target': 12},
-    {'name': 'صلاة الضحى', 'type': 'boolean', 'category': 'prayer', 'icon': 'sun'},
-    {'name': 'القيام', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
-    {'name': 'الوتر', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
+    {
+      'key': 'takbirat_ihram',
+      'name': 'تكبيرة الإحرام',
+      'type': 'counter',
+      'category': 'prayer',
+      'icon': 'prayer',
+      'target': 5,
+    },
+    {
+      'key': 'first_row',
+      'name': 'الصف الأول',
+      'type': 'counter',
+      'category': 'prayer',
+      'icon': 'prayer',
+      'target': 5,
+    },
+    {
+      'key': 'congregation',
+      'name': 'الصلاة في جماعة',
+      'type': 'counter',
+      'category': 'prayer',
+      'icon': 'mosque',
+      'target': 5,
+    },
+    {
+      'key': 'nawafil',
+      'name': 'النوافل',
+      'type': 'counter',
+      'category': 'prayer',
+      'icon': 'prayer',
+      'target': 12,
+    },
+    {
+      'key': 'duha',
+      'name': 'صلاة الضحى',
+      'type': 'boolean',
+      'category': 'prayer',
+      'icon': 'sun',
+    },
+    {
+      'key': 'qiyam',
+      'name': 'القيام',
+      'type': 'boolean',
+      'category': 'prayer',
+      'icon': 'moon',
+    },
+    {
+      'key': 'witr',
+      'name': 'الوتر',
+      'type': 'boolean',
+      'category': 'prayer',
+      'icon': 'moon',
+    },
 
     // 2. القرآن والأذكار والدعاء
-    {'name': 'ورد القرآن', 'type': 'quantity', 'category': 'quran', 'icon': 'quran', 'target': 4},
-    {'name': 'أذكار الصباح', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunrise'},
-    {'name': 'أذكار المساء', 'type': 'boolean', 'category': 'azkar', 'icon': 'sunset'},
-    {'name': 'أذكار النوم', 'type': 'boolean', 'category': 'azkar', 'icon': 'sleep'},
-    {'name': 'الدعاء', 'type': 'boolean', 'category': 'dua', 'icon': 'hands'},
+    {
+      'key': 'quran_wird',
+      'name': 'ورد القرآن',
+      'type': 'quantity',
+      'category': 'quran',
+      'icon': 'quran',
+      'target': 4,
+    },
+    {
+      'key': 'azkar_sabah',
+      'name': 'أذكار الصباح',
+      'type': 'boolean',
+      'category': 'azkar',
+      'icon': 'sunrise',
+    },
+    {
+      'key': 'azkar_masaa',
+      'name': 'أذكار المساء',
+      'type': 'boolean',
+      'category': 'azkar',
+      'icon': 'sunset',
+    },
+    {
+      'key': 'azkar_nawm',
+      'name': 'أذكار النوم',
+      'type': 'boolean',
+      'category': 'azkar',
+      'icon': 'sleep',
+    },
+    {
+      'key': 'dua',
+      'name': 'الدعاء',
+      'type': 'boolean',
+      'category': 'dua',
+      'icon': 'hands',
+    },
 
     // 3. الصيام
-    {'name': 'صيام الاثنين', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
-    {'name': 'صيام الخميس', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
-    {'name': 'الأيام القمرية', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
-    {'name': 'الأيام الخاصة (عاشوراء وغيرها)', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
+    {
+      'key': 'fast_monday',
+      'name': 'صيام الاثنين',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
+    {
+      'key': 'fast_thursday',
+      'name': 'صيام الخميس',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
+    {
+      'key': 'fast_white_days',
+      'name': 'الأيام القمرية',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
+    {
+      'key': 'fast_special_days',
+      'name': 'الأيام الخاصة (عاشوراء وغيرها)',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
 
     // 4. عبادات أخرى
-    {'name': 'الصدقة', 'type': 'boolean', 'category': 'charity', 'icon': 'charity'},
-    {'name': 'عمل خفي', 'type': 'boolean', 'category': 'general', 'icon': 'secret'},
-    {'name': 'جلسة الشروق', 'type': 'boolean', 'category': 'general', 'icon': 'sunrise'},
-    {'name': 'تنظيم الوقت', 'type': 'boolean', 'category': 'general', 'icon': 'clock'},
-    {'name': 'التوبة', 'type': 'boolean', 'category': 'general', 'icon': 'heart'},
-    {'name': 'المحاسبة اليومية', 'type': 'boolean', 'category': 'general', 'icon': 'review'},
-    {'name': 'الشكر', 'type': 'boolean', 'category': 'general', 'icon': 'heart'},
+    {
+      'key': 'sadaqa',
+      'name': 'الصدقة',
+      'type': 'boolean',
+      'category': 'charity',
+      'icon': 'charity',
+    },
+    {
+      'key': 'secret_deed',
+      'name': 'عمل خفي',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'secret',
+    },
+    {
+      'key': 'shuruq_sitting',
+      'name': 'جلسة الشروق',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'sunrise',
+    },
+    {
+      'key': 'time_management',
+      'name': 'تنظيم الوقت',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'clock',
+    },
+    {
+      'key': 'tawba',
+      'name': 'التوبة',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'heart',
+    },
+    {
+      'key': 'daily_muhasaba',
+      'name': 'المحاسبة اليومية',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'review',
+    },
+    {
+      'key': 'shukr',
+      'name': 'الشكر',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'heart',
+    },
   ];
 
   // Ramadan-specific worships
   static const List<Map<String, dynamic>> ramadanWorships = [
-    {'name': 'الصيام', 'type': 'boolean', 'category': 'fasting', 'icon': 'fasting'},
-    {'name': 'صلاة التراويح', 'type': 'boolean', 'category': 'prayer', 'icon': 'taraweeh'},
-    {'name': 'القيام', 'type': 'boolean', 'category': 'prayer', 'icon': 'moon'},
-    {'name': 'ختمة القرآن', 'type': 'quantity', 'category': 'quran', 'icon': 'quran', 'target': 4},
-    {'name': 'الصدقة اليومية', 'type': 'boolean', 'category': 'charity', 'icon': 'charity'},
-    {'name': 'الاعتكاف', 'type': 'boolean', 'category': 'general', 'icon': 'mosque'},
+    {
+      'key': 'ramadan_fasting',
+      'name': 'الصيام',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
+    {
+      'key': 'ramadan_taraweeh',
+      'name': 'صلاة التراويح',
+      'type': 'boolean',
+      'category': 'prayer',
+      'icon': 'taraweeh',
+    },
+    // 'القيام' is already a default worship; it is not duplicated here (#27).
+    {
+      'key': 'ramadan_khatma',
+      'name': 'ختمة القرآن',
+      'type': 'quantity',
+      'category': 'quran',
+      'icon': 'quran',
+      'target': 4,
+    },
+    {
+      'key': 'ramadan_daily_sadaqa',
+      'name': 'الصدقة اليومية',
+      'type': 'boolean',
+      'category': 'charity',
+      'icon': 'charity',
+    },
+    {
+      'key': 'ramadan_itikaf',
+      'name': 'الاعتكاف',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'mosque',
+    },
   ];
 
   // Azkar Categories & Awrad Ahl Al-Sunnah
@@ -85,5 +261,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 9;
+  static const int dbVersion = 11;
 }

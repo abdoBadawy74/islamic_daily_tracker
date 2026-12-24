@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -140,17 +141,28 @@ class _PdfBookViewerScreenState extends State<PdfBookViewerScreen> {
             Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  '$_currentPage / $_totalPages',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$_currentPage / $_totalPages',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
             ),
           IconButton(
-            icon: const Icon(Icons.folder_open_rounded),
+            key: const ValueKey('pdf_pick_file'),
+            icon: const FaIcon(FontAwesomeIcons.solidFolderOpen, size: 18),
             tooltip: 'اختيار ملف PDF من الهاتف',
             onPressed: _pickPdfFromDevice,
           ),
@@ -159,65 +171,71 @@ class _PdfBookViewerScreenState extends State<PdfBookViewerScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _localFile != null
-              ? PdfViewer.file(
-                  _localFile!.path,
-                  controller: _pdfController,
-                  params: _buildParams(),
-                )
-              : _hasAsset
-                  ? PdfViewer.asset(
-                      widget.book.assetPath,
-                      controller: _pdfController,
-                      params: _buildParams(),
-                    )
-                  : Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(22),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.picture_as_pdf_rounded,
-                                size: 56,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            Text(
-                              widget.book.title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'اختر ملف PDF للكتاب من جهازك ليتم حفظه وفتحه بسلاسة داخل التطبيق',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
-                                height: 1.5,
-                              ),
-                            ),
-                            const SizedBox(height: 22),
-                            ElevatedButton.icon(
-                              onPressed: _pickPdfFromDevice,
-                              icon: const Icon(Icons.upload_file_rounded),
-                              label: const Text('اختيار ملف PDF من الهاتف'),
-                            ),
-                          ],
-                        ),
+          ? PdfViewer.file(
+              _localFile!.path,
+              controller: _pdfController,
+              params: _buildParams(),
+            )
+          : _hasAsset
+          ? PdfViewer.asset(
+              widget.book.assetPath,
+              controller: _pdfController,
+              params: _buildParams(),
+            )
+          : Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 96,
+                      height: 96,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const FaIcon(
+                        FontAwesomeIcons.solidFilePdf,
+                        size: 40,
+                        color: AppColors.primary,
                       ),
                     ),
+                    const SizedBox(height: 18),
+                    Text(
+                      widget.book.title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'اختر ملف PDF للكتاب من جهازك ليتم حفظه وفتحه بسلاسة داخل التطبيق',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    ElevatedButton.icon(
+                      key: const ValueKey('pdf_pick_file_cta'),
+                      onPressed: _pickPdfFromDevice,
+                      icon: const FaIcon(
+                        FontAwesomeIcons.fileArrowUp,
+                        size: 16,
+                      ),
+                      label: const Text('اختيار ملف PDF من الهاتف'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

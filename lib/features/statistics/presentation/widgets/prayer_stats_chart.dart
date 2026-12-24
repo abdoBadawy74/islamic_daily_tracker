@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/core/widgets/app_card.dart';
 import 'package:islamic_daily_tracker/features/statistics/providers/statistics_providers.dart';
+
+const Color _lateColor = Color(0xFFE08600);
 
 class PrayerStatsChart extends StatelessWidget {
   final PrayerStatsResult stats;
@@ -19,31 +22,43 @@ class PrayerStatsChart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               const Row(
                 children: [
-                  Icon(Icons.mosque_outlined, color: AppColors.primary, size: 20),
+                  FaIcon(
+                    FontAwesomeIcons.personPraying,
+                    color: AppColors.primary,
+                    size: 16,
+                  ),
                   SizedBox(width: 8),
-                  Text(
-                    'إحصائيات الصلوات المفروضة',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                  Expanded(
+                    child: Text(
+                      'إحصائيات الصلوات المفروضة',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'التزام: ${stats.onTimePercentage.toStringAsFixed(1)}%',
+                  'في وقتها: ${stats.onTimePercentage.toStringAsFixed(0)}% من ${stats.totalRecorded} مسجّلة',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -61,7 +76,11 @@ class PrayerStatsChart extends StatelessWidget {
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Text(
                   'لم يتم تسجيل أي صلوات في هذه الفترة بعد',
-                  style: TextStyle(color: AppColors.textLight, fontSize: 13),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             )
@@ -78,7 +97,7 @@ class PrayerStatsChart extends StatelessWidget {
                       PieChartSectionData(
                         value: stats.onTimeCount.toDouble(),
                         title: '${stats.onTimeCount}',
-                        color: AppColors.onTime,
+                        color: AppColors.primary,
                         radius: 36,
                         titleStyle: const TextStyle(
                           color: Colors.white,
@@ -90,7 +109,7 @@ class PrayerStatsChart extends StatelessWidget {
                       PieChartSectionData(
                         value: stats.lateCount.toDouble(),
                         title: '${stats.lateCount}',
-                        color: AppColors.late_,
+                        color: _lateColor,
                         radius: 36,
                         titleStyle: const TextStyle(
                           color: Colors.white,
@@ -102,7 +121,7 @@ class PrayerStatsChart extends StatelessWidget {
                       PieChartSectionData(
                         value: stats.missedCount.toDouble(),
                         title: '${stats.missedCount}',
-                        color: AppColors.missed,
+                        color: AppColors.error,
                         radius: 36,
                         titleStyle: const TextStyle(
                           color: Colors.white,
@@ -121,17 +140,36 @@ class PrayerStatsChart extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.beigeDark.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: AppColors.beigeDark.withValues(alpha: 0.5),
+                ),
               ),
               child: Column(
                 children: [
-                  _buildStatRow('الصلوات في وقتها', '${stats.onTimeCount}', AppColors.onTime),
+                  _buildStatRow(
+                    'الصلوات في وقتها',
+                    '${stats.onTimeCount}',
+                    AppColors.primary,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('الصلوات المتأخرة', '${stats.lateCount}', AppColors.late_),
+                  _buildStatRow(
+                    'الصلوات المتأخرة',
+                    '${stats.lateCount}',
+                    _lateColor,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('الصلوات الفائتة', '${stats.missedCount}', AppColors.missed),
+                  _buildStatRow(
+                    'الصلوات الفائتة',
+                    '${stats.missedCount}',
+                    AppColors.error,
+                  ),
                   const Divider(height: 1),
-                  _buildStatRow('إجمالي الصلوات المسجلة', '${stats.totalRecorded}', AppColors.textPrimary, isBold: true),
+                  _buildStatRow(
+                    'إجمالي الصلوات المسجلة',
+                    '${stats.totalRecorded}',
+                    AppColors.textPrimary,
+                    isBold: true,
+                  ),
                 ],
               ),
             ),
@@ -141,30 +179,43 @@ class PrayerStatsChart extends StatelessWidget {
     );
   }
 
-  Widget _buildStatRow(String label, String value, Color color, {bool isBold = false}) {
+  Widget _buildStatRow(
+    String label,
+    String value,
+    Color color, {
+    bool isBold = false,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-                  color: AppColors.textPrimary,
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: TextStyle(

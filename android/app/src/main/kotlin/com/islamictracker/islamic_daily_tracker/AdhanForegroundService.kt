@@ -33,6 +33,12 @@ class AdhanForegroundService : Service() {
     private var initialMusicVol: Int = -1
     private var initialRingVol: Int = -1
 
+    // After the service stops, leave a regular dismissible notification so
+    // the prayer alert doesn't vanish (adhan finished/stopped, or sound off).
+    private var leaveNotificationOnStop: Boolean = false
+    private var currentPrayerName: String = "الصلاة"
+    private var currentMode: String = "adhan"
+
     companion object {
         const val ACTION_START = "ACTION_START_ADHAN"
         const val ACTION_STOP = "ACTION_STOP_ADHAN"
@@ -61,9 +67,28 @@ class AdhanForegroundService : Service() {
         val adhanEnabled = intent?.getBooleanExtra(EXTRA_ADHAN_ENABLED, true) ?: true
         val mode = intent?.getStringExtra(EXTRA_MODE) ?: "adhan"
 
-        createNotificationChannel()
-        val notification = buildNotification(prayerName, mode)
-        startForeground(NOTIF_ID, notification)
+        currentPrayerName = prayerName
+        currentMode = mode
+        leaveNotificationOnStop = mode == "adhan" || !adhanEnabled
+
+        try {
+            createNotificationChannel()
+            val notification = buildNotification(prayerName, mode)
+            startForeground(NOTIF_ID, notification)
+        } catch (_: Exception) {
+            // Foreground start refused (e.g. background-start restrictions):
+            // fall back to a regular notification with sound.
+            leaveNotificationOnStop = false
+            PrayerNotifier.post(this, prayerName, mode, withSound = true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (!adhanEnabled) {
+            // Nothing to play: swap the service notification for a regular one.
+            stopAdhanAndService()
+            return START_NOT_STICKY
+        }
 
         when (mode) {
             "pre_prayer" -> {
@@ -82,8 +107,6 @@ class AdhanForegroundService : Service() {
                         speakArabicPhrase("اقتربت صلاة $prayerName")
                     }
                     registerVolumeButtonObserver()
-                } else {
-                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
                 }
             }
             "iqama" -> {
@@ -94,16 +117,12 @@ class AdhanForegroundService : Service() {
                         playRawOrCustom("iqama_hosary", "")
                     }
                     registerVolumeButtonObserver()
-                } else {
-                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 4000)
                 }
             }
             else -> {
                 if (adhanEnabled) {
                     playRawOrCustom(adhanKey, customPath)
                     registerVolumeButtonObserver()
-                } else {
-                    Handler(Looper.getMainLooper()).postDelayed({ stopAdhanAndService() }, 5000)
                 }
             }
         }
@@ -347,11 +366,18 @@ class AdhanForegroundService : Service() {
             mediaPlayer = null
         } catch (_: Exception) {}
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Exception) {}
+
+        if (leaveNotificationOnStop) {
+            leaveNotificationOnStop = false
+            PrayerNotifier.post(this, currentPrayerName, currentMode, withSound = false)
         }
         stopSelf()
     }

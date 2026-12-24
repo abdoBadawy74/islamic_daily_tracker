@@ -307,6 +307,31 @@ class MushafBookmarksNotifier extends StateNotifier<List<MushafBookmark>> {
     await _repo.saveBookmarks(next);
   }
 
+  /// Adds a bookmark for [page] or updates the existing one to point at the
+  /// given surah/ayah. Never removes. Returns `true` if an existing bookmark
+  /// on that page was updated, `false` if a new one was added.
+  Future<bool> setBookmark({
+    required int page,
+    required int surahNumber,
+    required String surahName,
+    required int ayahNumber,
+  }) async {
+    final existed = state.any((b) => b.page == page);
+    final next = [
+      MushafBookmark(
+        page: page,
+        surahNumber: surahNumber,
+        surahName: surahName,
+        ayahNumber: ayahNumber,
+        createdAt: DateTime.now(),
+      ),
+      ...state.where((b) => b.page != page),
+    ];
+    state = next;
+    await _repo.saveBookmarks(next);
+    return existed;
+  }
+
   Future<void> removePage(int page) async {
     final next = state.where((b) => b.page != page).toList();
     state = next;

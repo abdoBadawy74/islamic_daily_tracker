@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
@@ -14,10 +15,10 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.beigeDark.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
@@ -41,25 +42,26 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
                       title: 'الصلوات',
                       value: '${data.todayPrayersDone}/5',
                       percent: (data.todayPrayersDone / 5.0).clamp(0.0, 1.0),
-                      color: const Color(0xFF6366F1), // Elegant Indigo / Purple as in screenshot 2
-                      icon: Icons.mosque_outlined,
-                      isActive: true,
+                      color: AppColors.primary,
+                      icon: FontAwesomeIcons.personPraying,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
 
                   // Quran card
                   Expanded(
                     child: _buildMetricCard(
                       title: 'القرآن',
-                      value: '${data.todayQuranPages} ص',
-                      percent: (data.todayQuranPages / 20.0).clamp(0.0, 1.0),
-                      color: const Color(0xFF0EA5E9), // Sky Blue as in screenshot 2
-                      icon: Icons.menu_book_outlined,
-                      isActive: false,
+                      value: '${data.todayQuranPages} ربع',
+                      percent: data.todayQuranTarget <= 0
+                          ? 0.0
+                          : (data.todayQuranPages / data.todayQuranTarget)
+                                .clamp(0.0, 1.0),
+                      color: AppColors.emerald,
+                      icon: FontAwesomeIcons.bookQuran,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
 
                   // Tasbih card
                   Expanded(
@@ -67,9 +69,8 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
                       title: 'التسبيح',
                       value: '${data.todayTasbihCount}',
                       percent: (data.todayTasbihCount / 100.0).clamp(0.0, 1.0),
-                      color: const Color(0xFFF59E0B), // Warm Gold as in screenshot 2
-                      icon: Icons.fingerprint_rounded,
-                      isActive: false,
+                      color: AppColors.goldDark,
+                      icon: FontAwesomeIcons.fingerprint,
                     ),
                   ),
                 ],
@@ -89,13 +90,17 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
               const SizedBox(height: 14),
 
               // 3. Four Progress Bars (Today, 7 Days, 30 Days, 90 Days) matching Screenshot 2
-              _buildHorizontalBar('اليوم', data.todayPct, const Color(0xFFF97316)),
+              _buildHorizontalBar('اليوم', data.todayPct, AppColors.primary),
               const SizedBox(height: 12),
-              _buildHorizontalBar('7 أيام', data.weekPct, const Color(0xFFF97316)),
+              _buildHorizontalBar('7 أيام', data.weekPct, AppColors.primary),
               const SizedBox(height: 12),
-              _buildHorizontalBar('30 يوم', data.monthPct, const Color(0xFFF97316)),
+              _buildHorizontalBar('30 يوم', data.monthPct, AppColors.primary),
               const SizedBox(height: 12),
-              _buildHorizontalBar('90 يوم', data.ninetyDaysPct, const Color(0xFFF97316)),
+              _buildHorizontalBar(
+                '90 يوم',
+                data.ninetyDaysPct,
+                AppColors.primary,
+              ),
             ],
           );
         },
@@ -105,7 +110,14 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
             child: CircularProgressIndicator(),
           ),
         ),
-        error: (err, _) => Center(child: Text('خطأ: $err')),
+        error: (_, _) => const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'تعذر حساب الإحصائيات، اسحب للأسفل لإعادة المحاولة',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
+        ),
       ),
     );
   }
@@ -115,18 +127,14 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
     required String value,
     required double percent,
     required Color color,
-    required IconData icon,
-    required bool isActive,
+    required FaIconData icon,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       decoration: BoxDecoration(
-        color: isActive ? color.withValues(alpha: 0.12) : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isActive ? color.withValues(alpha: 0.5) : Colors.grey.shade200,
-          width: isActive ? 1.5 : 1.0,
-        ),
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Column(
         children: [
@@ -134,7 +142,7 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
             radius: 22.0,
             lineWidth: 4.0,
             percent: percent,
-            center: Icon(icon, color: color, size: 18),
+            center: FaIcon(icon, color: color, size: 16),
             progressColor: color,
             backgroundColor: color.withValues(alpha: 0.2),
             circularStrokeCap: CircularStrokeCap.round,
@@ -142,8 +150,10 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -151,8 +161,9 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
           const SizedBox(height: 2),
           Text(
             value,
+            maxLines: 1,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
             ),
@@ -166,9 +177,11 @@ class SpiritualJourneyOverviewCard extends ConsumerWidget {
     return Row(
       children: [
         SizedBox(
-          width: 55,
+          width: 64,
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,

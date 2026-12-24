@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
+import 'package:islamic_daily_tracker/core/utils/digit_utils.dart';
 import 'package:islamic_daily_tracker/core/utils/worship_icons.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
+import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 import 'package:islamic_daily_tracker/features/worship/providers/worship_providers.dart';
 import 'package:uuid/uuid.dart';
 
@@ -17,7 +20,8 @@ class AddEditWorshipDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<AddEditWorshipDialog> createState() => _AddEditWorshipDialogState();
+  ConsumerState<AddEditWorshipDialog> createState() =>
+      _AddEditWorshipDialogState();
 }
 
 class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
@@ -28,25 +32,27 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
   late String _selectedCategory;
   late bool _isRamadanOnly;
   late bool _isActive;
+  bool _saving = false;
 
-  final List<String> _categories = [
-    'prayer',
-    'fasting',
-    'quran',
-    'azkar',
-    'charity',
-    'knowledge',
-    'general',
-  ];
+  /// Selectable categories; an unknown stored category (e.g. legacy 'dhikr')
+  /// is appended so the dropdown never asserts (#6).
+  late final List<String> _categories;
 
   @override
   void initState() {
     super.initState();
     final w = widget.worshipToEdit;
     _nameController = TextEditingController(text: w?.name ?? '');
-    _targetController = TextEditingController(text: w?.target?.toString() ?? '');
+    _targetController = TextEditingController(
+      text: w?.target?.toString() ?? '',
+    );
     _selectedType = w?.type ?? WorshipType.boolean_;
     _selectedCategory = w?.category ?? widget.initialCategory ?? 'general';
+    _categories = [
+      ...WorshipIcons.selectableCategories,
+      if (!WorshipIcons.selectableCategories.contains(_selectedCategory))
+        _selectedCategory,
+    ];
     _isRamadanOnly = w?.isRamadanOnly ?? false;
     _isActive = w?.isActive ?? true;
   }
@@ -57,6 +63,38 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
     _targetController.dispose();
     super.dispose();
   }
+
+  bool get _isFasting => _selectedCategory == 'fasting';
+
+  /// Fasting happens at most once a day, so a fasting worship is either a
+  /// daily yes/no or a monthly goal of fasted days (task 7).
+  List<WorshipType> get _typeOptions => _isFasting
+      ? [
+          WorshipType.boolean_,
+          WorshipType.counter,
+          if (widget.worshipToEdit?.category == 'fasting' &&
+              !const [
+                WorshipType.boolean_,
+                WorshipType.counter,
+              ].contains(widget.worshipToEdit!.type))
+            widget.worshipToEdit!.type,
+        ]
+      : WorshipType.values;
+
+  String _typeLabel(WorshipType t) {
+    if (_isFasting) {
+      if (t == WorshipType.boolean_) return 'صمت اليوم أم لا';
+      return 'هدف عدد أيام في الشهر';
+    }
+    return WorshipModel.worshipTypeToArabic(t);
+  }
+
+  static Widget _prefix(FaIconData icon) => SizedBox(
+    width: 48,
+    child: Center(
+      child: FaIcon(icon, size: 16, color: AppColors.textSecondary),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -74,10 +112,13 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
               // Worship Name
               TextFormField(
                 controller: _nameController,
-                decoration: const InputDecoration(
+                key: const ValueKey('worship-form-name'),
+                decoration: InputDecoration(
                   labelText: 'اسم العبادة أو العادة الإيمانية *',
-                  hintText: 'مثال: صلاة الوتر، ورد الاستغفار',
-                  prefixIcon: Icon(Icons.edit_note_rounded),
+                  hintText: _isFasting
+                      ? 'مثال: قضاء رمضان، صيام داود'
+                      : 'مثال: صلاة الوتر، ورد الاستغفار',
+                  prefixIcon: _prefix(FontAwesomeIcons.pen),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
@@ -90,10 +131,12 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
 
               // Category Dropdown
               DropdownButtonFormField<String>(
+                key: const ValueKey('worship-form-category'),
                 initialValue: _selectedCategory,
-                decoration: const InputDecoration(
+                isExpanded: true,
+                decoration: InputDecoration(
                   labelText: 'التصنيف',
-                  prefixIcon: Icon(Icons.category_outlined),
+                  prefixIcon: _prefix(FontAwesomeIcons.layerGroup),
                 ),
                 items: _categories.map((c) {
                   return DropdownMenuItem(
@@ -102,23 +145,34 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
                   );
                 }).toList(),
                 onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
+                  if (val == null) return;
+                  setState(() {
+                    _selectedCategory = val;
+                    if (!_typeOptions.contains(_selectedType)) {
+                      _selectedType = WorshipType.counter;
+                    }
+                    if (_selectedType != WorshipType.boolean_) {
+                      _targetController.text = _getDefaultTargetForType(
+                        _selectedType,
+                      ).toString();
+                    }
+                  });
                 },
               ),
               const SizedBox(height: 14),
 
               // Type Selector
               DropdownButtonFormField<WorshipType>(
+                // Rebuilt when the option set changes (fasting vs others).
+                key: ValueKey('worship-form-type-$_isFasting'),
                 initialValue: _selectedType,
-                decoration: const InputDecoration(
+                isExpanded: true,
+                decoration: InputDecoration(
                   labelText: 'طريقة تسجيل الإنجاز *',
-                  prefixIcon: Icon(Icons.checklist_rounded),
+                  prefixIcon: _prefix(FontAwesomeIcons.listCheck),
                 ),
-                items: WorshipType.values.map((t) {
-                  return DropdownMenuItem(
-                    value: t,
-                    child: Text(WorshipModel.worshipTypeToArabic(t)),
-                  );
+                items: _typeOptions.map((t) {
+                  return DropdownMenuItem(value: t, child: Text(_typeLabel(t)));
                 }).toList(),
                 onChanged: (val) {
                   if (val != null) {
@@ -127,7 +181,8 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
                       if (_selectedType == WorshipType.boolean_) {
                         _targetController.clear();
                       } else if (_targetController.text.isEmpty) {
-                        _targetController.text = _getDefaultTargetForType(val).toString();
+                        _targetController.text = _getDefaultTargetForType(val)
+                            .toString();
                       }
                     });
                   }
@@ -138,23 +193,19 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
               if (_selectedType != WorshipType.boolean_) ...[
                 const SizedBox(height: 14),
                 TextFormField(
+                  key: const ValueKey('worship-form-target'),
                   controller: _targetController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: _getTargetLabel(_selectedType),
-                    prefixIcon: const Icon(Icons.flag_outlined),
+                    helperText: _isFasting
+                        ? 'تسجّل كل يوم صمته، ويظهر تقدمك خلال الشهر الهجري'
+                        : null,
+                    helperMaxLines: 2,
+                    prefixIcon: _prefix(FontAwesomeIcons.bullseye),
                     suffixText: _getTargetSuffix(_selectedType),
                   ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'يرجى تحديد الهدف اليومي';
-                    }
-                    final n = int.tryParse(val);
-                    if (n == null || n <= 0) {
-                      return 'يرجى إدخال رقم صحيح أكبر من الصفر';
-                    }
-                    return null;
-                  },
+                  validator: WorshipInputRules.validateTarget,
                 ),
               ],
 
@@ -175,7 +226,6 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
                   title: const Text('تفعيل العبادة'),
                   subtitle: const Text('إظهارها في الصفحة الرئيسية'),
                   value: _isActive,
-                  activeThumbColor: AppColors.primary,
                   contentPadding: EdgeInsets.zero,
                   onChanged: (val) => setState(() => _isActive = val),
                 ),
@@ -185,18 +235,26 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _saving ? null : () => Navigator.pop(context),
           child: const Text('إلغاء'),
         ),
         ElevatedButton(
-          onPressed: _saveWorship,
-          child: Text(isEditing ? 'تعديل' : 'إضافة'),
+          // Disabled while saving to prevent duplicate inserts (#28).
+          onPressed: _saving ? null : _saveWorship,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(isEditing ? 'تعديل' : 'إضافة'),
         ),
       ],
     );
   }
 
   int _getDefaultTargetForType(WorshipType type) {
+    if (_isFasting && type != WorshipType.boolean_) return 3;
     switch (type) {
       case WorshipType.counter:
         return 100;
@@ -210,6 +268,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
   }
 
   String _getTargetLabel(WorshipType type) {
+    if (_isFasting) return 'عدد أيام الصيام المستهدفة في الشهر *';
     switch (type) {
       case WorshipType.counter:
         return 'الهدف اليومي للتكرار *';
@@ -223,6 +282,7 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
   }
 
   String _getTargetSuffix(WorshipType type) {
+    if (_isFasting) return 'يوم';
     switch (type) {
       case WorshipType.counter:
         return 'مرة';
@@ -235,45 +295,82 @@ class _AddEditWorshipDialogState extends ConsumerState<AddEditWorshipDialog> {
     }
   }
 
-  void _saveWorship() async {
+  /// Some fasts only show on their own days; say so, or the user adds one
+  /// and can't find it.
+  String _savedMessage(WorshipModel saved) {
+    final done = widget.worshipToEdit != null
+        ? 'تم تعديل العبادة بنجاح'
+        : 'تمت إضافة العبادة بنجاح';
+    final hint = WorshipSchedule.visibilityHint(saved);
+    return hint == null ? done : '$done. $hint';
+  }
+
+  Future<void> _saveWorship() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
 
     final controller = ref.read(worshipControllerProvider);
     final targetVal = _selectedType == WorshipType.boolean_
         ? 1
-        : int.tryParse(_targetController.text) ?? 1;
+        : DigitUtils.tryParseInt(_targetController.text) ?? 1;
 
-    if (widget.worshipToEdit != null) {
-      final updated = widget.worshipToEdit!.copyWith(
-        name: _nameController.text.trim(),
-        type: _selectedType,
-        category: _selectedCategory,
-        target: targetVal,
-        isRamadanOnly: _isRamadanOnly,
-        isActive: _isActive,
-      );
-      await controller.updateWorship(updated);
-    } else {
-      final newWorship = WorshipModel(
-        id: const Uuid().v4(),
-        name: _nameController.text.trim(),
-        type: _selectedType,
-        category: _selectedCategory,
-        target: targetVal,
-        isRamadanOnly: _isRamadanOnly,
-        isActive: true,
-        createdAt: DateTime.now(),
-      );
-      await controller.addWorship(newWorship);
+    final WorshipModel saved;
+    try {
+      if (widget.worshipToEdit != null) {
+        final old = widget.worshipToEdit!;
+        // Follow the new category's icon unless a specific one was set.
+        final keepIcon =
+            old.category == _selectedCategory ||
+            (old.iconName != 'default' &&
+                old.iconName != WorshipIcons.defaultIconNameFor(old.category));
+        final updated = old.copyWith(
+          iconName: keepIcon
+              ? null
+              : WorshipIcons.defaultIconNameFor(_selectedCategory),
+          name: _nameController.text.trim(),
+          type: _selectedType,
+          category: _selectedCategory,
+          target: targetVal,
+          isRamadanOnly: _isRamadanOnly,
+          isActive: _isActive,
+        );
+        await controller.updateWorship(updated);
+        saved = updated;
+      } else {
+        final newWorship = WorshipModel(
+          id: const Uuid().v4(),
+          name: _nameController.text.trim(),
+          type: _selectedType,
+          category: _selectedCategory,
+          iconName: WorshipIcons.defaultIconNameFor(_selectedCategory),
+          target: targetVal,
+          isRamadanOnly: _isRamadanOnly,
+          isActive: true,
+          createdAt: DateTime.now(),
+        );
+        await controller.addWorship(newWorship);
+        saved = newWorship;
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('تعذر الحفظ: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
     }
 
     if (mounted) {
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
-          content: Text(widget.worshipToEdit != null
-              ? 'تم تعديل العبادة بنجاح'
-              : 'تمت إضافة العبادة بنجاح'),
+          content: Text(_savedMessage(saved)),
           backgroundColor: AppColors.primary,
         ),
       );

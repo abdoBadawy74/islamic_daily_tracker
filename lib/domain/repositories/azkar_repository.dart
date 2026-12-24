@@ -8,4 +8,14 @@ abstract class AzkarRepository {
   Future<List<AzkarProgress>> getProgressByDate(DateTime date);
   Future<void> saveProgress(AzkarProgress progress);
   Future<void> resetDailyProgress(DateTime date);
+
+  /// Atomic +1 capped at repetitions; returns the new count.
+  Future<int?> incrementItemCount(String itemId);
+  Future<void> resetCategoryCounts(String categoryId);
+
+  /// Zeroes all counters once per day. Returns true if a reset happened.
+  Future<bool> ensureDailyReset(DateTime today);
+
+  Future<TasbihState?> loadTasbihState();
+  Future<void> saveTasbihState(TasbihState state);
 }

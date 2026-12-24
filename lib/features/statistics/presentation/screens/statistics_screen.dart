@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/screens/calendar_history_screen.dart';
 import 'package:islamic_daily_tracker/features/statistics/presentation/widgets/prayer_habit_grid.dart';
@@ -29,12 +30,15 @@ class StatisticsScreen extends ConsumerWidget {
         title: const Text('الإحصائيات'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.calendar_today_outlined),
+            key: const ValueKey('stats-open-history'),
+            icon: const FaIcon(FontAwesomeIcons.calendarDays, size: 20),
             tooltip: 'التقويم وسجل الأيام',
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const CalendarHistoryScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const CalendarHistoryScreen(),
+                ),
               );
             },
           ),
@@ -63,35 +67,48 @@ class StatisticsScreen extends ConsumerWidget {
 
               // Period Selector Section Header
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 4,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'التحليل التفصيلي للعبادات',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                    const Expanded(
+                      child: Text(
+                        'التحليل التفصيلي للعبادات',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
-                      selectedPeriod == StatsPeriod.week
-                          ? 'آخر 7 أيام'
-                          : selectedPeriod == StatsPeriod.month
-                              ? 'آخر 30 يوم'
-                              : 'فترة مخصصة',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      switch (selectedPeriod) {
+                        StatsPeriod.today => 'اليوم',
+                        StatsPeriod.week => 'آخر 7 أيام',
+                        StatsPeriod.month => 'آخر 30 يوم',
+                        StatsPeriod.custom => 'فترة مخصصة',
+                      },
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
               ),
 
               // Period Selector Row Chips
-              Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+              SizedBox(
+                height: 56,
                 child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   scrollDirection: Axis.horizontal,
                   itemCount: periods.length,
                   itemBuilder: (context, index) {
@@ -100,16 +117,30 @@ class StatisticsScreen extends ConsumerWidget {
                     final isSelected = selectedPeriod == p;
 
                     return Padding(
-                      padding: const EdgeInsets.only(left: 8),
+                      padding: const EdgeInsetsDirectional.only(end: 8),
                       child: ChoiceChip(
+                        key: ValueKey('stats-period-${p.name}'),
                         label: Text(item['label'] as String),
                         selected: isSelected,
+                        showCheckmark: false,
                         selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.surface,
+                        backgroundColor: AppColors.cardBg,
+                        side: BorderSide(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.beigeDark,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : AppColors.textPrimary,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          fontSize: 12,
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.textPrimary,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          fontSize: 13,
                         ),
                         onSelected: (selected) async {
                           if (selected) {
@@ -132,8 +163,12 @@ class StatisticsScreen extends ConsumerWidget {
                                 },
                               );
                               if (picked != null) {
-                                ref.read(customDateRangeProvider.notifier).state = picked;
-                                ref.read(statsPeriodProvider.notifier).state = p;
+                                ref
+                                        .read(customDateRangeProvider.notifier)
+                                        .state =
+                                    picked;
+                                ref.read(statsPeriodProvider.notifier).state =
+                                    p;
                               }
                             } else {
                               ref.read(statsPeriodProvider.notifier).state = p;
@@ -157,7 +192,7 @@ class StatisticsScreen extends ConsumerWidget {
                     child: CircularProgressIndicator(),
                   ),
                 ),
-                error: (err, _) => Center(child: Text('خطأ: $err')),
+                error: (_, _) => const _StatsError(),
               ),
 
               // Worship Stats (Consistency rankings, Quran, Dhikr totals)
@@ -169,13 +204,29 @@ class StatisticsScreen extends ConsumerWidget {
                     child: CircularProgressIndicator(),
                   ),
                 ),
-                error: (err, _) => Center(child: Text('خطأ: $err')),
+                error: (_, _) => const _StatsError(),
               ),
 
               const SizedBox(height: 24),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StatsError extends StatelessWidget {
+  const _StatsError();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.all(24),
+      child: Text(
+        'تعذر حساب الإحصائيات، اسحب للأسفل لإعادة المحاولة',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
       ),
     );
   }

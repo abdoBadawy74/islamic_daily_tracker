@@ -1,146 +1,132 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:percent_indicator/circular_percent_indicator.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
-import 'package:islamic_daily_tracker/data/models/azkar_model.dart';
 
+/// Compact, display-only counter shown under a dhikr page. Counting happens
+/// by tapping the page itself; this only shows progress and offers a reset.
 class DhikrCounterWidget extends StatelessWidget {
-  final AzkarItem item;
-  final VoidCallback onIncrement;
-  final VoidCallback onReset;
-
   const DhikrCounterWidget({
     super.key,
-    required this.item,
-    required this.onIncrement,
-    required this.onReset,
+    required this.count,
+    required this.target,
+    this.onReset,
+    this.resetKey,
   });
+
+  final int count;
+  final int target;
+  final VoidCallback? onReset;
+  final Key? resetKey;
 
   @override
   Widget build(BuildContext context) {
-    final double pct = item.repetitions > 0
-        ? (item.currentCount / item.repetitions).clamp(0.0, 1.0)
-        : 0.0;
-    final isDone = item.isCompleted;
+    final done = count >= target;
+    final pct = target > 0 ? (count / target).clamp(0.0, 1.0) : 0.0;
+    final color = done ? AppColors.emerald : AppColors.primary;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Counter Display Number
-        Text(
-          '${item.currentCount}',
-          style: TextStyle(
-            fontSize: 64,
-            fontWeight: FontWeight.bold,
-            color: isDone ? AppColors.emerald : AppColors.textPrimary,
-            letterSpacing: -1,
-          ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: done
+            ? AppColors.emerald.withValues(alpha: 0.08)
+            : AppColors.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: done
+              ? AppColors.emerald.withValues(alpha: 0.4)
+              : AppColors.beigeDark,
         ),
-        const SizedBox(height: 4),
-        Text(
-          isDone
-              ? 'مكتمل بنجاح، تقبل الله منك'
-              : 'المتبقي: ${item.remaining} من أصل ${item.repetitions}',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: isDone ? AppColors.emerald : AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // Big Circular Tap Area with Circular Progress Ring
-        GestureDetector(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onIncrement();
-          },
-          child: CircularPercentIndicator(
-            radius: 88.0,
-            lineWidth: 10.0,
-            animation: false,
-            percent: pct,
-            circularStrokeCap: CircularStrokeCap.round,
-            progressColor: isDone ? AppColors.gold : AppColors.emerald,
-            backgroundColor: AppColors.beigeDark.withValues(alpha: 0.35),
-            center: Container(
-              width: 145,
-              height: 145,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: isDone
-                      ? [AppColors.emerald, AppColors.primary]
-                      : [AppColors.primary, AppColors.primaryDark],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    isDone ? Icons.check_circle_rounded : Icons.touch_app_rounded,
-                    color: AppColors.textOnPrimary,
-                    size: 44,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    isDone ? 'اكتمل' : 'اضغط',
-                    style: const TextStyle(
-                      color: AppColors.textOnPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 52,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: pct),
+                  duration: const Duration(milliseconds: 200),
+                  builder: (_, v, _) => SizedBox.expand(
+                    child: CircularProgressIndicator(
+                      value: v,
+                      strokeWidth: 5,
+                      backgroundColor: AppColors.beigeDark.withValues(
+                        alpha: 0.5,
+                      ),
+                      color: color,
+                      strokeCap: StrokeCap.round,
                     ),
                   ),
-                ],
-              ),
+                ),
+                done
+                    ? const FaIcon(
+                        FontAwesomeIcons.check,
+                        size: 18,
+                        color: AppColors.emerald,
+                      )
+                    : FittedBox(
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            '$count',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: 20),
-
-        // Bottom Controls: Reset & Target Badge
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Target Badge
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.beigeDark),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.flag_outlined, size: 14, color: AppColors.goldDark),
-                  const SizedBox(width: 4),
-                  Text(
-                    'الهدف: ${item.repetitions}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  done ? 'مكتمل، تقبّل الله منك' : '$count من $target',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: done ? AppColors.emerald : AppColors.textPrimary,
                   ),
-                ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  done
+                      ? 'اضغط للانتقال إلى التالي'
+                      : target > 1
+                      ? 'اضغط على الصفحة للعدّ • المتبقي ${target - count}'
+                      : 'اضغط على الصفحة عند الانتهاء',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onReset != null)
+            IconButton(
+              key: resetKey,
+              onPressed: onReset,
+              tooltip: 'إعادة تصفير العداد',
+              icon: const FaIcon(
+                FontAwesomeIcons.rotateLeft,
+                size: 18,
+                color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(width: 14),
-
-            // Reset Button
-            IconButton.filledTonal(
-              onPressed: onReset,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-              tooltip: 'إعادة تصفير العداد',
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,34 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/data/models/worship_model.dart';
 
 class WorshipTypeBadge extends StatelessWidget {
   final WorshipType type;
 
-  const WorshipTypeBadge({super.key, required this.type});
+  /// A fasting counter is tracked as a monthly goal of fasted days.
+  final bool isFastingDaysGoal;
+
+  const WorshipTypeBadge({
+    super.key,
+    required this.type,
+    this.isFastingDaysGoal = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final config = _getConfig(type);
+    final config = isFastingDaysGoal
+        ? const _TypeConfig(
+            label: 'أيام في الشهر',
+            color: Color(0xFFE65100),
+            icon: FontAwesomeIcons.calendarCheck,
+          )
+        : _getConfig(type);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: config.color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: config.color.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(config.icon, size: 12, color: config.color),
-          const SizedBox(width: 4),
-          Text(
-            config.label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: config.color,
+          FaIcon(config.icon, size: 11, color: config.color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              config.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: config.color,
+              ),
             ),
           ),
         ],
@@ -42,25 +60,25 @@ class WorshipTypeBadge extends StatelessWidget {
         return const _TypeConfig(
           label: 'إنجاز/نعم-لا',
           color: AppColors.primary,
-          icon: Icons.check_box_outlined,
+          icon: FontAwesomeIcons.squareCheck,
         );
       case WorshipType.counter:
         return const _TypeConfig(
           label: 'عداد',
           color: AppColors.goldDark,
-          icon: Icons.pin_outlined,
+          icon: FontAwesomeIcons.arrowTrendUp,
         );
       case WorshipType.quantity:
         return const _TypeConfig(
           label: 'كمية',
           color: AppColors.emerald,
-          icon: Icons.format_list_numbered,
+          icon: FontAwesomeIcons.listUl,
         );
       case WorshipType.duration:
         return const _TypeConfig(
           label: 'مدة زمنية',
-          color: Colors.blueAccent,
-          icon: Icons.timer_outlined,
+          color: Color(0xFF1E88E5),
+          icon: FontAwesomeIcons.stopwatch,
         );
     }
   }
@@ -69,7 +87,11 @@ class WorshipTypeBadge extends StatelessWidget {
 class _TypeConfig {
   final String label;
   final Color color;
-  final IconData icon;
+  final FaIconData icon;
 
-  const _TypeConfig({required this.label, required this.color, required this.icon});
+  const _TypeConfig({
+    required this.label,
+    required this.color,
+    required this.icon,
+  });
 }

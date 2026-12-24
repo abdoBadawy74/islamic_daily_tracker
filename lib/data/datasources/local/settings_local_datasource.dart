@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:islamic_daily_tracker/data/datasources/local/database_helper.dart';
 import 'package:islamic_daily_tracker/data/models/app_settings.dart';
@@ -46,5 +48,26 @@ class SettingsLocalDatasource {
     await db.delete('quran_progress');
     await db.delete('azkar_progress');
     await db.update('azkar_items', {'current_count': 0});
+    await _resetTasbihCounts(db);
+  }
+
+  /// Clears the tasbih counts (they feed the statistics) but keeps the
+  /// user's own adhkar and preferences.
+  Future<void> _resetTasbihCounts(Database db) async {
+    const where = "key = 'tasbih_state'";
+    final rows = await db.query('app_settings', where: where);
+    if (rows.isEmpty) return;
+    try {
+      final state = jsonDecode(rows.first['value'] as String) as Map;
+      state
+        ..['counter'] = 0
+        ..['todayTotal'] = 0
+        ..remove('dailyTotals');
+      await db.update('app_settings', {
+        'value': jsonEncode(state),
+      }, where: where);
+    } on FormatException {
+      await db.delete('app_settings', where: where);
+    }
   }
 }

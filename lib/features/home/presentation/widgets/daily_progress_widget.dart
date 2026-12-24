@@ -38,10 +38,7 @@ class DailyProgressWidget extends ConsumerWidget {
                 ),
                 const Text(
                   'إنجاز',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: AppColors.textLight,
-                  ),
+                  style: TextStyle(fontSize: 10, color: AppColors.textLight),
                 ),
               ],
             ),
@@ -49,8 +46,8 @@ class DailyProgressWidget extends ConsumerWidget {
             progressColor: progress.percentage >= 80
                 ? AppColors.emerald
                 : progress.percentage >= 50
-                    ? AppColors.gold
-                    : AppColors.primary,
+                ? AppColors.gold
+                : AppColors.primary,
             backgroundColor: AppColors.beigeDark.withValues(alpha: 0.4),
           ),
           const SizedBox(width: 18),
@@ -88,8 +85,8 @@ class DailyProgressWidget extends ConsumerWidget {
                       progress.percentage >= 80
                           ? AppColors.emerald
                           : progress.percentage >= 50
-                              ? AppColors.gold
-                              : AppColors.primary,
+                          ? AppColors.gold
+                          : AppColors.primary,
                     ),
                   ),
                 ),

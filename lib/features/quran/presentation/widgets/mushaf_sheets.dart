@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:islamic_daily_tracker/core/theme/app_colors.dart';
 import 'package:islamic_daily_tracker/features/quran/data/quran_repository.dart';
+import 'package:islamic_daily_tracker/features/quran/presentation/utils/quran_number_input.dart';
 import 'package:islamic_daily_tracker/features/quran/data/quran_tafsir_repository.dart';
 import 'package:islamic_daily_tracker/features/quran/data/surah_data.dart';
 import 'package:islamic_daily_tracker/features/quran/providers/quran_providers.dart';
@@ -104,7 +106,23 @@ class MushafThemePalette {
     isDark: true,
   );
 
-  static const List<MushafThemePalette> all = [madinah, sepia, pureWhite, night];
+  static const List<MushafThemePalette> all = [
+    madinah,
+    sepia,
+    pureWhite,
+    night,
+  ];
+}
+
+/// A navigation target inside the Mushaf. [surahNumber]/[ayahNumber] are set
+/// when the source knows them (surah index, juz/hizb start, bookmark) so the
+/// reader can select the right surah on pages that contain several.
+class MushafPosition {
+  final int page;
+  final int? surahNumber;
+  final int? ayahNumber;
+
+  const MushafPosition(this.page, {this.surahNumber, this.ayahNumber});
 }
 
 String toArabicDigits(int number) {
@@ -228,61 +246,24 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
       maxChildSize: 0.94,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Row(
-                  children: [
-                    const Icon(Icons.menu_book_rounded,
-                        color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'غريب القرآن وتفسير الصفحة ${toArabicDigits(widget.pageNumber)}',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            _source.fullTitle,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.goldDark,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
+              MushafSheetHeader(
+                icon: FontAwesomeIcons.bookOpen,
+                title:
+                    'غريب القرآن وتفسير الصفحة ${toArabicDigits(widget.pageNumber)}',
+                subtitle: _source.fullTitle,
+                showClose: true,
               ),
               SizedBox(
-                height: 40,
+                height: 44,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -302,8 +283,12 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
                           ),
                         ),
                         selected: selected,
+                        showCheckmark: false,
                         selectedColor: AppColors.primary,
                         backgroundColor: AppColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         onSelected: (_) => setState(() => _source = s),
                       ),
                     );
@@ -319,8 +304,9 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
-                        child:
-                            CircularProgressIndicator(color: AppColors.primary),
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
                       );
                     }
                     final entries = snapshot.data ?? [];
@@ -344,16 +330,16 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
 
                     return ListView.separated(
                       controller: scrollController,
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       itemCount: entries.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, idx) {
                         final entry = entries[idx];
                         return Container(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFFCF5),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: AppColors.gold.withValues(alpha: 0.35),
                             ),
@@ -369,8 +355,9 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
                                       vertical: 3,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.1),
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.1,
+                                      ),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
@@ -390,8 +377,8 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
                                 isGharib: _source.isGharib,
                                 accentColor:
                                     _source == QuranStudySource.gharibSiraj
-                                        ? AppColors.goldDark
-                                        : AppColors.emerald,
+                                    ? AppColors.goldDark
+                                    : AppColors.emerald,
                               ),
                             ],
                           ),
@@ -452,91 +439,59 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
       maxChildSize: 0.92,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'سورة ${widget.surahName} • الآية ${toArabicDigits(widget.ayah.numberInSurah)}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    Text(
-                      'ص ${toArabicDigits(widget.ayah.page)} • ج ${toArabicDigits(widget.ayah.juz)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.goldDark,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+              MushafSheetHeader(
+                icon: FontAwesomeIcons.bookQuran,
+                title:
+                    'سورة ${widget.surahName} • الآية ${toArabicDigits(widget.ayah.numberInSurah)}',
+                subtitle:
+                    'الجزء ${toArabicDigits(widget.ayah.juz)} • ${widget.reciterName}',
               ),
               // Quick Action Buttons Row
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
                 child: Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: _SheetActionButton(
+                        key: const ValueKey('ayah_sheet_play'),
                         onPressed: widget.onTogglePlay,
-                        icon: Icon(
-                          widget.isPlayingThis
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 18,
-                          color: AppColors.emerald,
-                        ),
-                        label: Text(
-                          widget.isPlayingThis ? 'إيقاف' : 'استماع',
-                          style: const TextStyle(fontSize: 12),
-                        ),
+                        icon: widget.isPlayingThis
+                            ? FontAwesomeIcons.pause
+                            : FontAwesomeIcons.play,
+                        color: AppColors.emerald,
+                        label: widget.isPlayingThis ? 'إيقاف' : 'استماع',
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: _SheetActionButton(
+                        key: const ValueKey('ayah_sheet_bookmark'),
                         onPressed: widget.onBookmark,
-                        icon: const Icon(
-                          Icons.bookmark_add_outlined,
-                          size: 18,
-                          color: AppColors.goldDark,
-                        ),
-                        label: const Text(
-                          'علامة',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        icon: FontAwesomeIcons.solidBookmark,
+                        color: AppColors.goldDark,
+                        label: 'علامة',
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: _SheetActionButton(
+                        key: const ValueKey('ayah_sheet_copy'),
                         onPressed: widget.onCopy,
-                        icon: const Icon(Icons.copy_rounded, size: 17),
-                        label: const Text(
-                          'نسخ',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        icon: FontAwesomeIcons.solidCopy,
+                        color: AppColors.primary,
+                        label: 'نسخ',
                       ),
                     ),
                   ],
@@ -545,11 +500,14 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
               const SizedBox(height: 6),
               // Selected Ayah Card
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 14),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFFCF3),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: AppColors.gold.withValues(alpha: 0.45),
                   ),
@@ -571,7 +529,7 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
               const SizedBox(height: 8),
               // 4-Source Switcher
               SizedBox(
-                height: 38,
+                height: 44,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -591,8 +549,12 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
                           ),
                         ),
                         selected: selected,
+                        showCheckmark: false,
                         selectedColor: AppColors.primary,
                         backgroundColor: AppColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         onSelected: (_) => setState(() => _source = s),
                       ),
                     );
@@ -603,7 +565,8 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
               Expanded(
                 child: FutureBuilder<String?>(
                   key: ValueKey(
-                      '${_source.name}_${widget.surahNumber}_${widget.ayah.numberInSurah}'),
+                    '${_source.name}_${widget.surahNumber}_${widget.ayah.numberInSurah}',
+                  ),
                   future: repo.getEntry(
                     _source,
                     widget.surahNumber,
@@ -612,8 +575,9 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(
-                        child:
-                            CircularProgressIndicator(color: AppColors.primary),
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
                       );
                     }
                     final text = snapshot.data;
@@ -664,13 +628,13 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
 /// 3-tab quick index sheet: السور (114) | الأجزاء (30) | الأحزاب (60) / صفحة
 class MushafIndexSheet extends ConsumerStatefulWidget {
   final int currentPage;
-  final ValueChanged<int> onSelectPage;
+  final ValueChanged<MushafPosition> onSelectPosition;
   final int initialTab;
 
   const MushafIndexSheet({
     super.key,
     required this.currentPage,
-    required this.onSelectPage,
+    required this.onSelectPosition,
     this.initialTab = 0,
   });
 
@@ -680,11 +644,23 @@ class MushafIndexSheet extends ConsumerStatefulWidget {
 
 class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
   final _pageController = TextEditingController();
+  String? _pageError;
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _submitPage(String val) {
+    final p = QuranNumberInput.parseInt(val);
+    if (p == null || p < 1 || p > 604) {
+      setState(() => _pageError = 'من ١ إلى ٦٠٤');
+      return;
+    }
+    setState(() => _pageError = null);
+    Navigator.pop(context);
+    widget.onSelectPosition(MushafPosition(p));
   }
 
   @override
@@ -700,63 +676,88 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
         return DefaultTabController(
           length: 3,
           initialIndex: widget.initialTab,
-          child: Container(
-            decoration: const BoxDecoration(
-              color: AppColors.cardBg,
+          child: Material(
+            // Material (not a coloured Container) so ListTile ink is visible.
+            color: AppColors.cardBg,
+            shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+                const _SheetHandle(),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.menu_book_outlined,
-                          color: AppColors.primary),
-                      const SizedBox(width: 8),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: FaIcon(
+                          FontAwesomeIcons.listUl,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       const Expanded(
-                        child: Text(
-                          'فهرس مصحف المدينة',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'فهرس المصحف',
+                            maxLines: 2,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
                       SizedBox(
-                        width: 110,
-                        height: 36,
+                        width: 132,
                         child: TextField(
+                          key: const ValueKey('mushaf_index_page_field'),
                           controller: _pageController,
                           keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.go,
                           textAlign: TextAlign.center,
-                          decoration: const InputDecoration(
-                            hintText: 'صفحة 1-604',
-                            contentPadding: EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'صفحة ١-٦٠٤',
+                            errorText: _pageError,
+                            errorStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            suffixIcon: IconButton(
+                              key: const ValueKey('mushaf_index_page_go'),
+                              icon: const FaIcon(
+                                FontAwesomeIcons.arrowLeft,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                              tooltip: 'انتقال إلى الصفحة',
+                              onPressed: () =>
+                                  _submitPage(_pageController.text),
+                            ),
                           ),
-                          onSubmitted: (val) {
-                            final p = int.tryParse(val.trim());
-                            if (p != null && p >= 1 && p <= 604) {
-                              Navigator.pop(context);
-                              widget.onSelectPage(p);
+                          onChanged: (_) {
+                            if (_pageError != null) {
+                              setState(() => _pageError = null);
                             }
                           },
+                          onSubmitted: _submitPage,
                         ),
                       ),
                     ],
                   ),
                 ),
                 const TabBar(
+                  labelStyle: TextStyle(fontWeight: FontWeight.bold),
                   labelColor: AppColors.primary,
                   unselectedLabelColor: AppColors.textSecondary,
                   indicatorColor: AppColors.primary,
@@ -776,7 +777,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (_, idx) {
                           final s = QuranData.surahs[idx];
-                          final isHere = s.startPage <= widget.currentPage &&
+                          final isHere =
+                              s.startPage <= widget.currentPage &&
                               (idx == QuranData.surahs.length - 1 ||
                                   QuranData.surahs[idx + 1].startPage >
                                       widget.currentPage);
@@ -785,10 +787,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                             tileColor: isHere
                                 ? AppColors.primary.withValues(alpha: 0.08)
                                 : null,
-                            leading: CircleAvatar(
-                              radius: 15,
-                              backgroundColor:
-                                  AppColors.primary.withValues(alpha: 0.1),
+                            leading: _IndexBadge(
+                              color: AppColors.primary.withValues(alpha: 0.1),
                               child: Text(
                                 toArabicDigits(s.number),
                                 style: const TextStyle(
@@ -819,7 +819,13 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                             ),
                             onTap: () {
                               Navigator.pop(context);
-                              widget.onSelectPage(s.startPage);
+                              widget.onSelectPosition(
+                                MushafPosition(
+                                  s.startPage,
+                                  surahNumber: s.number,
+                                  ayahNumber: 1,
+                                ),
+                              );
                             },
                           );
                         },
@@ -832,7 +838,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                           final list = snapshot.data ?? [];
                           if (list.isEmpty) {
                             return const Center(
-                                child: CircularProgressIndicator());
+                              child: CircularProgressIndicator(),
+                            );
                           }
                           return ListView.separated(
                             itemCount: list.length,
@@ -842,10 +849,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                               final j = list[idx];
                               return ListTile(
                                 dense: true,
-                                leading: CircleAvatar(
-                                  radius: 15,
-                                  backgroundColor:
-                                      AppColors.gold.withValues(alpha: 0.18),
+                                leading: _IndexBadge(
+                                  color: AppColors.gold.withValues(alpha: 0.18),
                                   child: Text(
                                     toArabicDigits(j.juz),
                                     style: const TextStyle(
@@ -858,7 +863,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 title: Text(
                                   'الجزء ${toArabicDigits(j.juz)}',
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 subtitle: Text(
                                   'سورة ${j.surahName} • آية ${toArabicDigits(j.ayahNumber)}',
@@ -874,7 +880,13 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 ),
                                 onTap: () {
                                   Navigator.pop(context);
-                                  widget.onSelectPage(j.page);
+                                  widget.onSelectPosition(
+                                    MushafPosition(
+                                      j.page,
+                                      surahNumber: j.surahNumber,
+                                      ayahNumber: j.ayahNumber,
+                                    ),
+                                  );
                                 },
                               );
                             },
@@ -889,7 +901,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                           final list = snapshot.data ?? [];
                           if (list.isEmpty) {
                             return const Center(
-                                child: CircularProgressIndicator());
+                              child: CircularProgressIndicator(),
+                            );
                           }
                           return ListView.separated(
                             itemCount: list.length,
@@ -899,10 +912,10 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                               final h = list[idx];
                               return ListTile(
                                 dense: true,
-                                leading: CircleAvatar(
-                                  radius: 15,
-                                  backgroundColor:
-                                      AppColors.emerald.withValues(alpha: 0.12),
+                                leading: _IndexBadge(
+                                  color: AppColors.emerald.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   child: Text(
                                     toArabicDigits(h.hizb),
                                     style: const TextStyle(
@@ -915,7 +928,8 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 title: Text(
                                   'الحزب ${toArabicDigits(h.hizb)}',
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 subtitle: Text(
                                   'سورة ${h.surahName} • آية ${toArabicDigits(h.ayahNumber)}',
@@ -931,7 +945,13 @@ class _MushafIndexSheetState extends ConsumerState<MushafIndexSheet> {
                                 ),
                                 onTap: () {
                                   Navigator.pop(context);
-                                  widget.onSelectPage(h.page);
+                                  widget.onSelectPosition(
+                                    MushafPosition(
+                                      h.page,
+                                      surahNumber: h.surahNumber,
+                                      ayahNumber: h.ayahNumber,
+                                    ),
+                                  );
                                 },
                               );
                             },
@@ -977,8 +997,7 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
       return;
     }
     setState(() => _searching = true);
-    final res =
-        await ref.read(quranTextRepositoryProvider).searchAyahs(query);
+    final res = await ref.read(quranTextRepositoryProvider).searchAyahs(query);
     if (!mounted) return;
     setState(() {
       _results = res;
@@ -994,34 +1013,47 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
       maxChildSize: 0.94,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBg,
+        return Material(
+          // Material (not a coloured Container) so ListTile ink is visible.
+          color: AppColors.cardBg,
+          shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              const _SheetHandle(),
               Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: TextField(
+                  key: const ValueKey('mushaf_ayah_search_field'),
                   controller: _controller,
+                  textInputAction: TextInputAction.search,
                   autofocus: true,
                   decoration: InputDecoration(
                     hintText: 'ابحث في آيات القرآن الكريم (بدون تشكيل)...',
-                    prefixIcon:
-                        const Icon(Icons.search, color: AppColors.primary),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    prefixIcon: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 14),
+                      child: FaIcon(
+                        FontAwesomeIcons.magnifyingGlass,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
                     suffixIcon: _controller.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear),
+                            tooltip: 'مسح',
+                            icon: const FaIcon(
+                              FontAwesomeIcons.xmark,
+                              size: 16,
+                            ),
                             onPressed: () {
                               _controller.clear();
                               _runSearch('');
@@ -1037,13 +1069,28 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
               Expanded(
                 child: _results.isEmpty
                     ? Center(
-                        child: Text(
-                          _controller.text.trim().length < 2
-                              ? 'اكتب كلمتين أو حرفين فأكثر للبحث الفوري في المصحف'
-                              : 'لا توجد آيات مطابقة لـ «${_controller.text.trim()}»',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 13.5,
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const FaIcon(
+                                FontAwesomeIcons.magnifyingGlass,
+                                size: 24,
+                                color: AppColors.textLight,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                _controller.text.trim().length < 2
+                                    ? 'اكتب حرفين فأكثر للبحث الفوري في المصحف'
+                                    : 'لا توجد آيات مطابقة لـ «${_controller.text.trim()}»',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       )
@@ -1091,86 +1138,273 @@ class _MushafSearchSheetState extends ConsumerState<MushafSearchSheet> {
 
 /// Bookmarks management sheet for saved Mushaf pages.
 class MushafBookmarksSheet extends ConsumerWidget {
-  final ValueChanged<int> onSelectPage;
+  final ValueChanged<MushafPosition> onSelectPosition;
 
-  const MushafBookmarksSheet({super.key, required this.onSelectPage});
+  const MushafBookmarksSheet({super.key, required this.onSelectPosition});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookmarks = ref.watch(mushafBookmarksProvider);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.7;
+    return Material(
+      color: AppColors.cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MushafSheetHeader(
+                icon: FontAwesomeIcons.solidBookmark,
+                iconColor: AppColors.goldDark,
+                title: 'العلامات المرجعية المحفوظة',
               ),
-            ),
-            const SizedBox(height: 12),
-            const Row(
-              children: [
-                Icon(Icons.bookmarks_outlined, color: AppColors.goldDark),
-                SizedBox(width: 8),
-                Text(
-                  'العلامات المرجعية المحفوظة',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (bookmarks.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text(
-                  'لا توجد علامات محفوظة بعد.\nاضغط على أيقونة العلامة أعلى صفحة المصحف لحفظ موضع قراءتك.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                ),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 320),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: bookmarks.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, idx) {
-                    final b = bookmarks[idx];
-                    return ListTile(
-                      leading: const Icon(Icons.bookmark_rounded,
-                          color: AppColors.goldDark),
-                      title: Text(
-                        'سورة ${b.surahName} — صفحة ${toArabicDigits(b.page)}',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14),
+              if (bookmarks.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 16, 24, 32),
+                  child: Column(
+                    children: [
+                      FaIcon(
+                        FontAwesomeIcons.bookmark,
+                        size: 28,
+                        color: AppColors.textLight,
                       ),
-                      subtitle: Text(
-                        'الآية ${toArabicDigits(b.ayahNumber)}',
-                        style: const TextStyle(fontSize: 11),
+                      SizedBox(height: 12),
+                      Text(
+                        'لا توجد علامات محفوظة بعد.\nافتح المصحف واضغط على الصفحة ثم أيقونة العلامة لحفظ موضع قراءتك.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14,
+                        ),
                       ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            color: AppColors.error, size: 20),
-                        onPressed: () => ref
-                            .read(mushafBookmarksProvider.notifier)
-                            .removePage(b.page),
-                      ),
-                      onTap: () {
-                        Navigator.pop(context);
-                        onSelectPage(b.page);
-                      },
-                    );
-                  },
+                    ],
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                    itemCount: bookmarks.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, idx) {
+                      final b = bookmarks[idx];
+                      return ListTile(
+                        key: ValueKey('bookmark_${b.page}'),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        leading: const _IndexBadge(
+                          color: Color(0x26D4A843),
+                          child: FaIcon(
+                            FontAwesomeIcons.solidBookmark,
+                            size: 16,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                        title: Text(
+                          'سورة ${b.surahName} • الآية ${toArabicDigits(b.ayahNumber)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'صفحة ${toArabicDigits(b.page)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'حذف العلامة',
+                          icon: const FaIcon(
+                            FontAwesomeIcons.solidTrashCan,
+                            color: AppColors.error,
+                            size: 16,
+                          ),
+                          onPressed: () => ref
+                              .read(mushafBookmarksProvider.notifier)
+                              .removePage(b.page),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          onSelectPosition(
+                            MushafPosition(
+                              b.page,
+                              surahNumber: b.surahNumber,
+                              ayahNumber: b.ayahNumber,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Drag handle shown at the top of the Mushaf bottom sheets.
+class _SheetHandle extends StatelessWidget {
+  const _SheetHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Container(
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(
+          color: AppColors.beigeDark,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+}
+
+/// Consistent header for the Mushaf bottom sheets: handle, icon, title,
+/// optional subtitle and close button. Titles wrap instead of overflowing.
+class MushafSheetHeader extends StatelessWidget {
+  final FaIconData icon;
+  final String title;
+  final String? subtitle;
+  final Color iconColor;
+  final bool showClose;
+
+  const MushafSheetHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.iconColor = AppColors.primary,
+    this.showClose = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const _SheetHandle(),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, showClose ? 4 : 16, 8),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: FaIcon(icon, size: 16, color: iconColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.goldDark,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (showClose)
+                IconButton(
+                  tooltip: 'إغلاق',
+                  icon: const FaIcon(FontAwesomeIcons.xmark, size: 18),
+                  onPressed: () => Navigator.pop(context),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _IndexBadge extends StatelessWidget {
+  final Color color;
+  final Widget child;
+
+  const _IndexBadge({required this.color, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SheetActionButton extends StatelessWidget {
+  final FaIconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _SheetActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: FaIcon(icon, size: 15, color: color),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      ),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
