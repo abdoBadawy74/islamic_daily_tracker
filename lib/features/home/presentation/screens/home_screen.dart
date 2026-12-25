@@ -10,8 +10,6 @@ import 'package:islamic_daily_tracker/features/home/presentation/screens/prayer_
 import 'package:islamic_daily_tracker/features/home/presentation/screens/quran_dhikr_category_screen.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/date_header_widget.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_times_banner_widget.dart';
-import 'package:islamic_daily_tracker/features/home/presentation/widgets/prayer_tracker_widget.dart';
-import 'package:islamic_daily_tracker/features/home/presentation/widgets/quick_stats_shortcuts_widget.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/features/worship/domain/worship_rules.dart';
 
@@ -81,12 +79,6 @@ class HomeScreen extends ConsumerWidget {
 
               // Prayers & Shuruq times banner
               const PrayerTimesBannerWidget(),
-
-              // The five fard prayers (#3): tap a prayer to pick its status.
-              const PrayerTrackerWidget(),
-
-              // Statistics / history / worship management entry points (#3).
-              const QuickStatsShortcutsWidget(),
 
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 16, 20, 8),

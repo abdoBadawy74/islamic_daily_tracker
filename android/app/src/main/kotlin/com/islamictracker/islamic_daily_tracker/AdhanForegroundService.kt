@@ -4,8 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -17,10 +19,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.Locale
 
@@ -29,6 +33,9 @@ class AdhanForegroundService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var tts: TextToSpeech? = null
     private var volumeObserver: ContentObserver? = null
+    private var volumeReceiver: BroadcastReceiver? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var playbackStartedAtMs: Long = 0L
     private var initialAlarmVol: Int = -1
     private var initialMusicVol: Int = -1
     private var initialRingVol: Int = -1
@@ -40,8 +47,11 @@ class AdhanForegroundService : Service() {
     private var currentMode: String = "adhan"
 
     companion object {
+        @Volatile
+        var isPlaying: Boolean = false
         const val ACTION_START = "ACTION_START_ADHAN"
         const val ACTION_STOP = "ACTION_STOP_ADHAN"
+        private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         const val EXTRA_PRAYER_NAME = "prayerName"
         const val EXTRA_ADHAN_KEY = "adhanKey"
         const val EXTRA_CUSTOM_PATH = "customPath"
@@ -323,36 +333,91 @@ class AdhanForegroundService : Service() {
         }
     }
 
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "islamic_daily_tracker:adhan_wakelock"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(5 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+            wakeLock = null
+        } catch (_: Exception) {}
+    }
+
     private fun registerVolumeButtonObserver() {
+        isPlaying = true
+        playbackStartedAtMs = System.currentTimeMillis()
+        acquireWakeLock()
+
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         initialAlarmVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
         initialMusicVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         initialRingVol = audioManager.getStreamVolume(AudioManager.STREAM_RING)
 
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                super.onChange(selfChange)
-                val curAlarm = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-                val curMusic = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                val curRing = audioManager.getStreamVolume(AudioManager.STREAM_RING)
-                if (curAlarm != initialAlarmVol || curMusic != initialMusicVol || curRing != initialRingVol) {
-                    stopAdhanAndService()
+        if (volumeReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action != ACTION_VOLUME_CHANGED) return
+                    if (System.currentTimeMillis() - playbackStartedAtMs < 150L) return
+                    Handler(Looper.getMainLooper()).post { stopAdhanAndService() }
                 }
             }
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    receiver,
+                    IntentFilter(ACTION_VOLUME_CHANGED),
+                    ContextCompat.RECEIVER_EXPORTED
+                )
+                volumeReceiver = receiver
+            } catch (_: Exception) {}
         }
-        contentResolver.registerContentObserver(
-            Settings.System.CONTENT_URI,
-            true,
-            observer
-        )
-        volumeObserver = observer
+
+        if (volumeObserver == null) {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    super.onChange(selfChange)
+                    if (System.currentTimeMillis() - playbackStartedAtMs < 150L) return
+                    val curAlarm = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+                    val curMusic = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val curRing = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+                    if (curAlarm != initialAlarmVol || curMusic != initialMusicVol || curRing != initialRingVol) {
+                        stopAdhanAndService()
+                    }
+                }
+            }
+            contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                observer
+            )
+            volumeObserver = observer
+        }
     }
 
     private fun stopAdhanAndService() {
+        isPlaying = false
+        try {
+            volumeReceiver?.let { unregisterReceiver(it) }
+            volumeReceiver = null
+        } catch (_: Exception) {}
+
         try {
             volumeObserver?.let { contentResolver.unregisterContentObserver(it) }
             volumeObserver = null
         } catch (_: Exception) {}
+
+        releaseWakeLock()
 
         try {
             tts?.stop()
@@ -383,9 +448,16 @@ class AdhanForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        isPlaying = false
+        try {
+            volumeReceiver?.let { unregisterReceiver(it) }
+            volumeReceiver = null
+        } catch (_: Exception) {}
         try {
             volumeObserver?.let { contentResolver.unregisterContentObserver(it) }
+            volumeObserver = null
         } catch (_: Exception) {}
+        releaseWakeLock()
         try {
             tts?.shutdown()
         } catch (_: Exception) {}

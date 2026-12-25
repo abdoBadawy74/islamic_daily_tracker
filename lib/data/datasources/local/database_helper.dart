@@ -175,6 +175,17 @@ class DatabaseHelper {
       await _migrateToSeedKeys(db, markMissingAsDeleted: oldVersion >= 9);
     }
     if (oldVersion < 11) await _backfillQuranLog(db);
+    if (oldVersion < 12) {
+      await db.rawUpdate(
+        "UPDATE worships SET sort_order = 0 WHERE seed_key = 'congregation'",
+      );
+      await db.rawUpdate(
+        "UPDATE worships SET sort_order = 1 WHERE seed_key = 'takbirat_ihram'",
+      );
+      await db.rawUpdate(
+        "UPDATE worships SET sort_order = 2 WHERE seed_key = 'first_row'",
+      );
+    }
     // Future versions: just add new entries (with new keys) to
     // AppConstants.defaultWorships / ramadanWorships; they are inserted here.
     await _insertMissingDefaultWorships(db);

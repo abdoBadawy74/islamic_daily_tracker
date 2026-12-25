@@ -131,7 +131,7 @@ class QuranScreen extends ConsumerWidget {
                   _QuickToolChip(
                     key: const ValueKey('quran_tool_gharib'),
                     icon: FontAwesomeIcons.bookOpen,
-                    label: 'غريب القرآن',
+                    label: 'مكتبة التفسير',
                     color: AppColors.goldDark,
                     onTap: () => openMushafAt(
                       context,
