@@ -859,7 +859,7 @@ class _SurahDetailScreenState extends ConsumerState<SurahDetailScreen> {
                         color: AppColors.goldDark,
                       ),
                       label: const Text(
-                        'غريب القرآن',
+                        'مكتبة التفسير',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

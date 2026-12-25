@@ -27,6 +27,14 @@ class AppConstants {
   static const List<Map<String, dynamic>> defaultWorships = [
     // 1. الصلاة
     {
+      'key': 'congregation',
+      'name': 'الصلاة في جماعة',
+      'type': 'counter',
+      'category': 'prayer',
+      'icon': 'mosque',
+      'target': 5,
+    },
+    {
       'key': 'takbirat_ihram',
       'name': 'تكبيرة الإحرام',
       'type': 'counter',
@@ -40,14 +48,6 @@ class AppConstants {
       'type': 'counter',
       'category': 'prayer',
       'icon': 'prayer',
-      'target': 5,
-    },
-    {
-      'key': 'congregation',
-      'name': 'الصلاة في جماعة',
-      'type': 'counter',
-      'category': 'prayer',
-      'icon': 'mosque',
       'target': 5,
     },
     {
@@ -143,6 +143,13 @@ class AppConstants {
     {
       'key': 'fast_special_days',
       'name': 'الأيام الخاصة (عاشوراء وغيرها)',
+      'type': 'boolean',
+      'category': 'fasting',
+      'icon': 'fasting',
+    },
+    {
+      'key': 'voluntary_fasting',
+      'name': 'صيام التطوع',
       'type': 'boolean',
       'category': 'fasting',
       'icon': 'fasting',
@@ -261,5 +268,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 11;
+  static const int dbVersion = 12;
 }

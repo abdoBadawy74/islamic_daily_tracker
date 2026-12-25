@@ -38,7 +38,10 @@ class DailyWorshipCard extends ConsumerWidget {
     final isCounter = worship.type == WorshipType.counter && !isDaysGoal;
 
     String? monthlyLabel;
-    if (monthly != null) {
+    final hideStats = worship.category == 'quran' ||
+        worship.seedKey == 'voluntary_fasting' ||
+        worship.name.trim() == 'صيام التطوع';
+    if (monthly != null && !hideStats) {
       // Only days on which this worship applies count (#22).
       final applicableDays = stat?.applicableDays ?? monthly.daysInMonth;
       final daysDone = stat?.completedDays ?? 0;

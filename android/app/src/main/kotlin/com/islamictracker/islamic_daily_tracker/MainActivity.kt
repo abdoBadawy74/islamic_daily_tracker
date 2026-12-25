@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,6 +18,21 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : AudioServiceActivity() {
     private val channelName = "com.islamictracker/adhan_alarm"
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (AdhanForegroundService.isPlaying &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            val stopIntent = Intent(this, AdhanForegroundService::class.java).apply {
+                action = AdhanForegroundService.ACTION_STOP
+            }
+            startService(stopIntent)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

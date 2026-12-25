@@ -258,7 +258,7 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
               MushafSheetHeader(
                 icon: FontAwesomeIcons.bookOpen,
                 title:
-                    'غريب القرآن وتفسير الصفحة ${toArabicDigits(widget.pageNumber)}',
+                    'مكتبة التفسير — الصفحة ${toArabicDigits(widget.pageNumber)}',
                 subtitle: _source.fullTitle,
                 showClose: true,
               ),
