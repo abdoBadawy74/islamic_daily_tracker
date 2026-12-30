@@ -8,6 +8,7 @@ import 'package:islamic_daily_tracker/core/utils/date_utils.dart';
 import 'package:islamic_daily_tracker/features/home/presentation/widgets/dual_calendar_dialog.dart';
 import 'package:islamic_daily_tracker/features/home/providers/home_providers.dart';
 import 'package:islamic_daily_tracker/features/settings/presentation/screens/settings_screen.dart';
+import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
 
 class DateHeaderWidget extends ConsumerWidget {
   const DateHeaderWidget({super.key});
@@ -69,19 +70,43 @@ class DateHeaderWidget extends ConsumerWidget {
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  );
-                },
-                icon: const FaIcon(
-                  FontAwesomeIcons.gear,
-                  color: AppColors.textOnPrimary,
-                  size: 20,
-                ),
-                tooltip: 'الإعدادات',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const ValueKey('home-open-stats'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StatisticsScreen(),
+                        ),
+                      );
+                    },
+                    icon: const FaIcon(
+                      FontAwesomeIcons.chartSimple,
+                      color: AppColors.textOnPrimary,
+                      size: 19,
+                    ),
+                    tooltip: 'الإحصائيات',
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreen(),
+                        ),
+                      );
+                    },
+                    icon: const FaIcon(
+                      FontAwesomeIcons.gear,
+                      color: AppColors.textOnPrimary,
+                      size: 20,
+                    ),
+                    tooltip: 'الإعدادات',
+                  ),
+                ],
               ),
             ],
           ),

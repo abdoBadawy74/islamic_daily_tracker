@@ -10,6 +10,7 @@ enum QuranStudySource {
   gharibMuyassar,
   gharibSiraj,
   tafsirMuyassar,
+  tafsirMukhtasar,
   asbabNuzul,
 }
 
@@ -22,6 +23,8 @@ extension QuranStudySourceMeta on QuranStudySource {
         return 'السراج في الغريب';
       case QuranStudySource.tafsirMuyassar:
         return 'التفسير الميسر';
+      case QuranStudySource.tafsirMukhtasar:
+        return 'المختصر في التفسير';
       case QuranStudySource.asbabNuzul:
         return 'أسباب النزول';
     }
@@ -35,8 +38,10 @@ extension QuranStudySourceMeta on QuranStudySource {
         return 'السراج في بيان غريب القرآن (د. محمد الخضيري)';
       case QuranStudySource.tafsirMuyassar:
         return 'التفسير الميسر (مجمع الملك فهد)';
+      case QuranStudySource.tafsirMukhtasar:
+        return 'المختصر في تفسير القرآن الكريم (مركز تفسير)';
       case QuranStudySource.asbabNuzul:
-        return 'أسباب نزول القرآن (الإمام الواحدي)';
+        return 'صحيح أسباب النزول دراسة حديثية (إبراهيم محمد العلي)';
     }
   }
 
@@ -48,6 +53,8 @@ extension QuranStudySourceMeta on QuranStudySource {
         return 'assets/data/gharib_siraj.json';
       case QuranStudySource.tafsirMuyassar:
         return 'assets/data/tafsir_muyassar.json';
+      case QuranStudySource.tafsirMukhtasar:
+        return 'assets/data/tafsir_mukhtasar.json';
       case QuranStudySource.asbabNuzul:
         return 'assets/data/asbab_nuzul.json';
     }

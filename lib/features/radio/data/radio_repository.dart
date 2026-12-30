@@ -221,8 +221,58 @@ class RadioRepository {
     return 'quran';
   }
 
+  /// Curated reciter keywords (all translations and fatwas are excluded too).
+  static const List<String> allowedReciterKeywords = [
+    'سعد الغامدي',
+    'سعود الشريم',
+    'عبدالباسط عبدالصمد',
+    'ماهر المعيقلي',
+    'محمد أيوب',
+    'محمد صديق المنشاوي',
+    'محمد جبريل',
+    'محمود خليل الحصري',
+    'محمود علي البنا',
+    'مشاري العفاسي',
+    'مشاري راشد العفاسي',
+    'أحمد عامر',
+    'خالد الجليل',
+    'عبدالله الموسى',
+    'عبدالله موسى',
+    'ماجد الزامل',
+    'بندر بليله',
+    'بندر بليلة',
+    'أحمد طالب',
+    'هزاع البلوشي',
+    'إدريس أبكر',
+    'خالد القحطاني',
+    'صلاح البدير',
+    'صالح البدير',
+    'صلاح بو خاطر',
+    'عادل ريان',
+    'عبدالبارئ الثبيتي',
+    'عبدالباري الثبيتي',
+  ];
+
+  static bool isStationAllowed(RadioStation s) {
+    if (s.category == 'translation' || s.category == 'fatwas') return false;
+    final lowerName = s.name.toLowerCase();
+    if (lowerName.contains('ترجمة') ||
+        lowerName.contains('باللغة') ||
+        lowerName.contains('الفتاوى') ||
+        lowerName.contains('فتاوى')) {
+      return false;
+    }
+    if (s.category == 'quran') {
+      final compact = s.name.replaceAll(' ', '');
+      return allowedReciterKeywords.any(
+        (k) => compact.contains(k.replaceAll(' ', '')),
+      );
+    }
+    return true;
+  }
+
   /// Featured first, then [remote] (if any), then bundled-only stations,
-  /// without duplicates (by stream URL).
+  /// without duplicates (by stream URL), filtered to allowed stations.
   static List<RadioStation> merge({
     List<RadioStation> remote = const [],
     List<RadioStation> bundled = const [],
@@ -232,6 +282,7 @@ class RadioRepository {
     };
     final rest = <RadioStation>[];
     for (final s in [...remote, ...bundled]) {
+      if (!isStationAllowed(s)) continue;
       if (seen.add(RadioStation.keyForUrl(s.url))) rest.add(s);
     }
     return [...featured, ...rest];

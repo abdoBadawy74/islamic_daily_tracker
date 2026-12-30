@@ -38,7 +38,7 @@ class FirebaseMessagingService {
       final notification = message.notification;
       if (notification != null) {
         NotificationService().showFcmNotification(
-          title: notification.title ?? 'محراب الطاعة',
+          title: notification.title ?? 'حاسبوا',
           body: notification.body ?? '',
         );
       }

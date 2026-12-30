@@ -13,6 +13,9 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +37,7 @@ class AdhanForegroundService : Service() {
     private var tts: TextToSpeech? = null
     private var volumeObserver: ContentObserver? = null
     private var volumeReceiver: BroadcastReceiver? = null
+    private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var playbackStartedAtMs: Long = 0L
     private var initialAlarmVol: Int = -1
@@ -354,10 +358,59 @@ class AdhanForegroundService : Service() {
         } catch (_: Exception) {}
     }
 
+    private fun setupMediaSessionForVolumeStop() {
+        try {
+            mediaSession?.release()
+            val session = MediaSession(this, "MihrabAdhanSession")
+            val state = PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_STOP or
+                        PlaybackState.ACTION_PAUSE or
+                        PlaybackState.ACTION_PLAY_PAUSE
+                )
+                .setState(PlaybackState.STATE_PLAYING, 0L, 1.0f)
+                .build()
+            session.setPlaybackState(state)
+            session.setCallback(object : MediaSession.Callback() {
+                override fun onStop() {
+                    stopAdhanAndService()
+                }
+                override fun onPause() {
+                    stopAdhanAndService()
+                }
+            })
+            // Remote VolumeProvider makes Android route hardware volume buttons
+            // straight here even when the screen is off / locked (MIUI/HyperOS/OneUI).
+            val volumeProvider = object : VolumeProvider(
+                VOLUME_CONTROL_RELATIVE,
+                100,
+                50
+            ) {
+                override fun onAdjustVolume(direction: Int) {
+                    if (direction == 0) return
+                    if (System.currentTimeMillis() - playbackStartedAtMs < 150L) return
+                    Handler(Looper.getMainLooper()).post { stopAdhanAndService() }
+                }
+            }
+            session.setPlaybackToRemote(volumeProvider)
+            session.isActive = true
+            mediaSession = session
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseMediaSession() {
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+            mediaSession = null
+        } catch (_: Exception) {}
+    }
+
     private fun registerVolumeButtonObserver() {
         isPlaying = true
         playbackStartedAtMs = System.currentTimeMillis()
         acquireWakeLock()
+        setupMediaSessionForVolumeStop()
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         initialAlarmVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -407,6 +460,7 @@ class AdhanForegroundService : Service() {
 
     private fun stopAdhanAndService() {
         isPlaying = false
+        releaseMediaSession()
         try {
             volumeReceiver?.let { unregisterReceiver(it) }
             volumeReceiver = null
@@ -449,6 +503,7 @@ class AdhanForegroundService : Service() {
 
     override fun onDestroy() {
         isPlaying = false
+        releaseMediaSession()
         try {
             volumeReceiver?.let { unregisterReceiver(it) }
             volumeReceiver = null

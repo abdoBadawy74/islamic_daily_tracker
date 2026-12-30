@@ -363,11 +363,13 @@ class DailyWorshipCard extends ConsumerWidget {
     }
 
     // Quantity / duration: tap to type the value.
+    final isQuranWird =
+        worship.category == 'quran' || worship.seedKey == 'quran_wird';
     final current = record?.currentValue ?? 0;
     final target = WorshipGoal.targetFor(worship);
-    final met = current >= target;
+    final met = isQuranWird ? current > 0 : current >= target;
     return Tooltip(
-      message: 'تسجيل الكمية',
+      message: isQuranWird ? 'تسجيل عدد الأرباع' : 'تسجيل الكمية',
       child: InkWell(
         key: const ValueKey('worship-quantity'),
         onTap: () => _showQuantityDialog(context, homeActions, current),
@@ -392,7 +394,7 @@ class DailyWorshipCard extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                '$current / $target',
+                isQuranWird ? '$current ربع' : '$current / $target',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
@@ -509,6 +511,8 @@ class _QuantityDialogState extends State<_QuantityDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isQuranWird = widget.worship.category == 'quran' ||
+        widget.worship.seedKey == 'quran_wird';
     final target = WorshipGoal.targetFor(widget.worship);
     return AlertDialog(
       title: Text('تسجيل إنجاز: ${widget.worship.name}'),
@@ -518,7 +522,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
         decoration: InputDecoration(
           labelText: _isQuantity ? 'عدد الأرباع' : 'عدد الدقائق',
           suffixText: _isQuantity ? 'ربع' : 'دقيقة',
-          helperText: 'الهدف اليومي: $target',
+          helperText: isQuranWird ? 'أدخل عدد الأرباع المقروءة' : 'الهدف اليومي: $target',
           errorText: _error,
         ),
         autofocus: true,
