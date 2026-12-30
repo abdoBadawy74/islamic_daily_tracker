@@ -63,12 +63,11 @@ class RadioCategoryGroup {
     favorites,
     RadioCategoryGroup('quran', 'القراء', {'quran'}),
     RadioCategoryGroup('tafseer', 'التفسير', {'tafseer'}),
-    RadioCategoryGroup('translation', 'الترجمات', {'translation'}),
     RadioCategoryGroup('biography', 'السيرة النبوية', {
       'biography_of_the_prophet',
     }),
     RadioCategoryGroup('adhkar', 'الأذكار والرقية', {'adhkar', 'roqyah'}),
-    RadioCategoryGroup('others', 'متنوعة', {'others', 'fatwas', 'featured'}),
+    RadioCategoryGroup('others', 'متنوعة', {'others', 'featured'}),
   ];
 
   bool matches(RadioStation s, Set<String> favoriteIds) {

@@ -84,7 +84,7 @@ class _IslamicDailyTrackerAppState
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'محراب الطاعة',
+      title: 'حاسبوا',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       locale: const Locale('ar', 'SA'),

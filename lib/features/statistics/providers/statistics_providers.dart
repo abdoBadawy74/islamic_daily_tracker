@@ -292,6 +292,7 @@ class WorshipCommitmentItem {
 }
 
 class OverallWorshipStats {
+  final List<WorshipCommitmentItem> allCommitments;
   final List<WorshipCommitmentItem> topWorships;
   final List<WorshipCommitmentItem> needsImprovementWorships;
   final int totalDhikrCount;
@@ -300,6 +301,7 @@ class OverallWorshipStats {
   final int successfulDaysCount;
 
   const OverallWorshipStats({
+    this.allCommitments = const [],
     required this.topWorships,
     required this.needsImprovementWorships,
     required this.totalDhikrCount,
@@ -406,7 +408,13 @@ final overallWorshipStatsProvider =
         recordIndex: recordIndex,
       );
 
+      final sortedAll = [...commitmentList]
+        ..sort(
+          (a, b) => b.commitmentPercentage.compareTo(a.commitmentPercentage),
+        );
+
       return OverallWorshipStats(
+        allCommitments: sortedAll,
         topWorships: top5,
         needsImprovementWorships: needsImprovement,
         totalDhikrCount: totalDhikr,
