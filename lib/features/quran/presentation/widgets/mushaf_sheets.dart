@@ -315,8 +315,8 @@ class _MushafPageStudySheetState extends ConsumerState<MushafPageStudySheet> {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            _source == QuranStudySource.asbabNuzul
-                                ? 'لا توجد روايات أسباب نزول مدوّنة لآيات هذه الصفحة في كتاب الواحدي.'
+                            _source == QuranStudySource.asbabMuharrar
+                                ? 'لا توجد روايات أسباب نزول مدوّنة لآيات هذه الصفحة في كتاب المحرر.'
                                 : 'لا توجد كلمات مدوّنة لآيات هذه الصفحة في هذا المصدر.',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
@@ -596,9 +596,9 @@ class _MushafAyahStudySheetState extends ConsumerState<MushafAyahStudySheet> {
                         const SizedBox(height: 10),
                         if (text == null || text.isEmpty)
                           Text(
-                            _source == QuranStudySource.asbabNuzul
-                                ? 'لم يرد سبب نزول خاص لهذه الآية في كتاب الواحدي.'
-                                : 'لا توجد كلمات غريبة مدوّنة لهذه الآية في هذا المصدر — جرّب «التفسير الميسر» أو «السراج في الغريب».',
+                            _source == QuranStudySource.asbabMuharrar
+                                ? 'لم يرد سبب نزول خاص لهذه الآية في كتاب المحرر.'
+                                : 'لا توجد كلمات غريبة مدوّنة لهذه الآية في هذا المصدر — جرّب «التفسير الميسر» أو «المختصر في التفسير».',
                             style: const TextStyle(
                               fontSize: 14,
                               color: AppColors.textSecondary,
