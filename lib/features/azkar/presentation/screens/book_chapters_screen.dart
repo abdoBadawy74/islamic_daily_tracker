@@ -49,21 +49,6 @@ class _BookChaptersScreenState extends ConsumerState<BookChaptersScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.book.title),
-        actions: [
-          IconButton(
-            key: const ValueKey('book_open_pdf'),
-            icon: const FaIcon(FontAwesomeIcons.solidFilePdf, size: 18),
-            tooltip: 'عرض نسخة PDF',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PdfBookViewerScreen(book: widget.book),
-                ),
-              );
-            },
-          ),
-        ],
       ),
       body: isAwrad ? _buildAwradBody() : _buildHisnOrNaseehaBody(),
     );

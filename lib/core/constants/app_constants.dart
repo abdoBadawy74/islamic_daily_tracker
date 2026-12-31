@@ -156,6 +156,13 @@ class AppConstants {
 
     // 4. عبادات أخرى
     {
+      'key': 'knowledge_lesson',
+      'name': 'درس علمي',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'knowledge',
+    },
+    {
       'key': 'sadaqa',
       'name': 'الصدقة',
       'type': 'boolean',
@@ -203,13 +210,6 @@ class AppConstants {
       'type': 'boolean',
       'category': 'general',
       'icon': 'heart',
-    },
-    {
-      'key': 'knowledge_lesson',
-      'name': 'درس علم',
-      'type': 'boolean',
-      'category': 'general',
-      'icon': 'knowledge',
     },
   ];
 
@@ -274,5 +274,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 13;
+  static const int dbVersion = 15;
 }
