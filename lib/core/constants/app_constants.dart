@@ -84,10 +84,9 @@ class AppConstants {
     {
       'key': 'quran_wird',
       'name': 'ورد القرآن',
-      'type': 'quantity',
+      'type': 'boolean',
       'category': 'quran',
       'icon': 'quran',
-      'target': 4,
     },
     {
       'key': 'azkar_sabah',
@@ -205,6 +204,13 @@ class AppConstants {
       'category': 'general',
       'icon': 'heart',
     },
+    {
+      'key': 'knowledge_lesson',
+      'name': 'درس علم',
+      'type': 'boolean',
+      'category': 'general',
+      'icon': 'knowledge',
+    },
   ];
 
   // Ramadan-specific worships
@@ -268,5 +274,5 @@ class AppConstants {
 
   // Database
   static const String dbName = 'islamic_tracker.db';
-  static const int dbVersion = 12;
+  static const int dbVersion = 13;
 }

@@ -186,6 +186,11 @@ class DatabaseHelper {
         "UPDATE worships SET sort_order = 2 WHERE seed_key = 'first_row'",
       );
     }
+    if (oldVersion < 13) {
+      await db.rawUpdate(
+        "UPDATE worships SET type = 'boolean', target = NULL WHERE seed_key = 'quran_wird' OR name = 'ورد القرآن'",
+      );
+    }
     // Future versions: just add new entries (with new keys) to
     // AppConstants.defaultWorships / ramadanWorships; they are inserted here.
     await _insertMissingDefaultWorships(db);
