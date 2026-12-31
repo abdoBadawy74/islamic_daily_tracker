@@ -14,6 +14,7 @@ import 'package:islamic_daily_tracker/features/home/providers/home_providers.dar
 import 'package:islamic_daily_tracker/features/notes/presentation/screens/notes_screen.dart';
 import 'package:islamic_daily_tracker/features/quran/presentation/screens/quran_screen.dart';
 import 'package:islamic_daily_tracker/features/radio/presentation/screens/quran_radio_screen.dart';
+import 'package:islamic_daily_tracker/features/statistics/presentation/screens/statistics_screen.dart';
 
 final bottomNavIndexProvider = StateProvider<int>((ref) => 0);
 
@@ -34,6 +35,7 @@ class _MainShellState extends ConsumerState<MainShell>
     AzkarScreen(),
     QuranRadioScreen(),
     NotesScreen(),
+    StatisticsScreen(),
   ];
 
   @override
@@ -193,15 +195,16 @@ class _MainShellState extends ConsumerState<MainShell>
           elevation: 0,
           selectedItemColor: AppColors.primary,
           unselectedItemColor: AppColors.textSecondary,
-          selectedFontSize: 12,
-          unselectedFontSize: 11,
+          selectedFontSize: 11,
+          unselectedFontSize: 10,
           selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
           items: [
             _navItem(FontAwesomeIcons.house, 'الرئيسية'),
             _navItem(FontAwesomeIcons.bookQuran, 'القرآن'),
-            _navItem(FontAwesomeIcons.handsPraying, 'الأذكار والأدعية'),
+            _navItem(FontAwesomeIcons.handsPraying, 'الأذكار'),
             _navItem(FontAwesomeIcons.towerBroadcast, 'الإذاعة'),
             _navItem(FontAwesomeIcons.noteSticky, 'الملاحظات'),
+            _navItem(FontAwesomeIcons.chartSimple, 'الإحصائيات'),
           ],
         ),
       ),
@@ -213,7 +216,7 @@ class _MainShellState extends ConsumerState<MainShell>
       padding: const EdgeInsets.only(bottom: 4),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: active
               ? AppColors.primary.withValues(alpha: 0.12)
