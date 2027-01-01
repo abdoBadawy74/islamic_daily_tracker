@@ -1,7 +1,7 @@
 name: islamic_daily_tracker
 description: "تطبيق متابعة العبادات اليومية - Islamic Daily Worship Tracker"
 publish_to: 'none'
-version: 1.0.5+6
+version: 1.0.6+7
 
 environment:
   sdk: ^3.13.0
@@ -96,7 +96,7 @@ flutter_launcher_icons:
 # Native launch screen (matches the Flutter splash background + emblem).
 # Regenerate with: dart run flutter_native_splash:create
 flutter_native_splash:
-  color: "#05611C"
+  color: "#0A3A23"
   image: assets/branding/splash_emblem.png
   android_12:
     color: "#0A3A23"

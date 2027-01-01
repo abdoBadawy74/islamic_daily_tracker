@@ -29,6 +29,7 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.util.Calendar
 import java.util.Locale
 
 class AdhanForegroundService : Service() {
@@ -107,9 +108,11 @@ class AdhanForegroundService : Service() {
         when (mode) {
             "pre_prayer" -> {
                 if (adhanEnabled) {
+                    val isFriday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
                     val preKey = when (prayerName) {
                         "الفجر" -> "pre_fajr"
-                        "الظهر" -> "pre_dhuhr"
+                        "الظهر" -> if (isFriday) "pre_jummah" else "pre_dhuhr"
+                        "الجمعة" -> "pre_jummah"
                         "العصر" -> "pre_asr"
                         "المغرب" -> "pre_maghrib"
                         "العشاء" -> "pre_isha"
@@ -135,7 +138,23 @@ class AdhanForegroundService : Service() {
             }
             else -> {
                 if (adhanEnabled) {
-                    playRawOrCustom(adhanKey, customPath)
+                    val isFriday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+                    val introKey = when (prayerName) {
+                        "الفجر" -> "adhan_intro_fajr"
+                        "الظهر" -> if (isFriday) "adhan_intro_jummah" else "adhan_intro_dhuhr"
+                        "الجمعة" -> "adhan_intro_jummah"
+                        "العصر" -> "adhan_intro_asr"
+                        "المغرب" -> "adhan_intro_maghrib"
+                        "العشاء" -> "adhan_intro_isha"
+                        else -> ""
+                    }
+                    if (introKey.isNotEmpty()) {
+                        playRawOrCustom(introKey, "", onComplete = {
+                            if (isPlaying) playRawOrCustom(adhanKey, customPath)
+                        })
+                    } else {
+                        playRawOrCustom(adhanKey, customPath)
+                    }
                     registerVolumeButtonObserver()
                 }
             }
@@ -293,7 +312,11 @@ class AdhanForegroundService : Service() {
         }
     }
 
-    private fun playRawOrCustom(key: String, customPath: String) {
+    private fun playRawOrCustom(
+        key: String,
+        customPath: String,
+        onComplete: (() -> Unit)? = null
+    ) {
         try {
             mediaPlayer?.release()
             val player = MediaPlayer()
@@ -316,6 +339,13 @@ class AdhanForegroundService : Service() {
                     "pre_asr" -> R.raw.pre_asr
                     "pre_maghrib" -> R.raw.pre_maghrib
                     "pre_isha" -> R.raw.pre_isha
+                    "pre_jummah" -> R.raw.pre_jummah
+                    "adhan_intro_fajr" -> R.raw.adhan_intro_fajr
+                    "adhan_intro_dhuhr" -> R.raw.adhan_intro_dhuhr
+                    "adhan_intro_asr" -> R.raw.adhan_intro_asr
+                    "adhan_intro_maghrib" -> R.raw.adhan_intro_maghrib
+                    "adhan_intro_isha" -> R.raw.adhan_intro_isha
+                    "adhan_intro_jummah" -> R.raw.adhan_intro_jummah
                     else -> R.raw.adhan_qatami
                 }
                 val uri = Uri.parse("android.resource://$packageName/$resId")
@@ -323,17 +353,29 @@ class AdhanForegroundService : Service() {
             }
 
             player.setOnCompletionListener {
-                stopAdhanAndService()
+                if (onComplete != null) {
+                    onComplete()
+                } else {
+                    stopAdhanAndService()
+                }
             }
             player.setOnErrorListener { _, _, _ ->
-                stopAdhanAndService()
+                if (onComplete != null) {
+                    onComplete()
+                } else {
+                    stopAdhanAndService()
+                }
                 true
             }
             player.prepare()
             player.start()
             mediaPlayer = player
         } catch (_: Exception) {
-            stopAdhanAndService()
+            if (onComplete != null) {
+                onComplete()
+            } else {
+                stopAdhanAndService()
+            }
         }
     }
 
